@@ -136,7 +136,8 @@ and the full 1-year backfill remain for later milestones.
 
 - Backfill: **34 symbols × 90 days** → 540,309 candles; funding/mark/OI history stored with
   `FUNDING:`/`MARK:`/`OI:` prefixes.
-- Universe: 204 rows (200 perps + 4 spot), **11 perps eligible** with strict gates.
+- Universe: 204 rows (200 perps + 4 spot); initially 11 perps eligible with strict gates,
+  later widened to **35 perps + 4 spot** (see the liquidity follow-up).
 - Regimes: 11 eligible instruments classified; history written per closed bar.
 - Spot: all four INR pairs stay **gated** (turnover ₹0.28–1.24M/day, spread ≈50 bps,
   thin books). This matches the plan: spot is long-only, 0.1% fees, and most spot cells
@@ -731,3 +732,23 @@ would restart a crashed process by itself. It has been reverted:
   Break active, AutoTrader OFF, or AutoTrader ON with the last evaluation time, signal /
   rejection / duplicate counts and the latest decision reason.
 - Verified counts: 3 perp + 1 spot closed trades, today perps −2.14 USD / spot −44.45 INR.
+
+---
+
+## Wider liquid universe (2026-11-16)
+
+The app was never BTC-only: all 200 tradeable perps and 4 INR spot pairs are scored. The
+narrow result came from institutional-style gates applied to Delta India’s actual books.
+
+- Perp gates widened to real liquidity: turnover ≥ **$200,000**, spread ≤ **15 bps**,
+  L1 depth ≥ **$500**, funding ≤ **15 bps/8h**, history ≥60 days, top **40** eligible.
+- Spot gates widened to the INR books: turnover ≥ **₹200,000**, spread ≤ **75 bps**,
+  depth ≥ **₹100,000**, fee ≤10 bps/side, history ≥60 days.
+- Backfill coverage increased from top 30 to **top 60 perps** (plus all spot); the Market
+  tab exposes 30/60/100/150. The top-60 90-day run completed all 64 symbols.
+- Backtests now pick **eligible** perps first and default to a 20-perp panel (UI offers
+  8/12/20/30).
+- Result: **39 eligible instruments — 35 perps + 4 spot** (from 10 perps + 0 spot), with
+  majors (BTC, ETH, SOL, XRP, BNB, DOGE, LINK, LTC, AVAX, DOT, ADA, WLD) and ranked alts.
+- All 4 INR spot pairs are now eligible, but their ~50 bps spreads keep their scores and
+  allocations lower than the deepest perps.

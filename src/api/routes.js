@@ -188,7 +188,7 @@ export function createApiRouter(context) {
         const body = await readJsonBody(req);
         const options = {
           days: Math.min(730, Math.max(30, Number(body.days) || 365)),
-          perpLimit: Math.min(30, Math.max(1, Number(body.perpLimit) || 12)),
+          perpLimit: Math.min(30, Math.max(1, Number(body.perpLimit) || 20)),
         };
         if (Array.isArray(body.strategies) && body.strategies.length) {
           options.strategies = body.strategies.filter((id) => /^S\d{2}$/.test(id));
@@ -860,7 +860,8 @@ export function createApiRouter(context) {
         }
         const body = await readJsonBody(req);
         const days = Math.min(730, Math.max(30, Number(body.days) || 365));
-        const result = context.market.startBackfill({ days });
+        const maxPerps = Math.min(150, Math.max(4, Number(body.maxPerps) || 60));
+        const result = context.market.startBackfill({ days, maxPerps });
         return sendJson(res, 202, { ok: true, started: result.started, job: result.job });
       }
 

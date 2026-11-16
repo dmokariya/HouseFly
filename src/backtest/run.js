@@ -343,7 +343,7 @@ export function runBacktest({ rootDir, options = {}, onProgress = null }) {
   const days = Math.min(730, Math.max(30, Number(options.days) || 365));
   const endMs = Date.now();
   const startMs = endMs - days * DAY;
-  const perpLimit = Math.min(30, Math.max(1, Number(options.perpLimit) || 12));
+  const perpLimit = Math.min(30, Math.max(1, Number(options.perpLimit) || 20));
   const strategyIds = Array.isArray(options.strategies) && options.strategies.length
     ? new Set(options.strategies)
     : null;
@@ -375,10 +375,14 @@ export function runBacktest({ rootDir, options = {}, onProgress = null }) {
 
   const perps = products
     .filter((product) => product.market_type === 'perp')
-    .sort((a, b) => (tickers.get(b.symbol)?.turnover_usd || 0) - (tickers.get(a.symbol)?.turnover_usd || 0))
-    .slice(0, perpLimit);
+    .sort((a, b) => (tickers.get(b.symbol)?.turnover_usd || 0) - (tickers.get(a.symbol)?.turnover_usd || 0));
+  const eligiblePerps = perps.filter((product) => universe.get(product.symbol)?.eligible);
+  const perpsForPanel = [
+    ...eligiblePerps,
+    ...perps.filter((product) => !universe.get(product.symbol)?.eligible),
+  ].slice(0, perpLimit);
   const spots = products.filter((product) => product.market_type === 'spot');
-  const selectedProducts = [...perps, ...spots];
+  const selectedProducts = [...perpsForPanel, ...spots];
 
   const seriesBySymbol = new Map();
   const selected = [];

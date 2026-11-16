@@ -784,13 +784,18 @@ async function reloadMarket() {
 async function startBackfill() {
   const btn = $('mktBackfill');
   const days = Number($('mktBackfillDays').value);
+  const maxPerps = Number($('mktBackfillSymbols').value);
   btn.disabled = true;
   try {
     const result = await api('/api/market/backfill', {
       method: 'POST',
-      body: JSON.stringify({ days }),
+      body: JSON.stringify({ days, maxPerps }),
     });
-    toast(result.started ? `Backfill started for ${days} days.` : 'A backfill is already running.');
+    toast(
+      result.started
+        ? `Backfill started: ${days} days · top ${maxPerps} perps + all spot.`
+        : 'A backfill is already running.',
+    );
     if (market.pollTimer) clearInterval(market.pollTimer);
     market.pollTimer = setInterval(async () => {
       try {

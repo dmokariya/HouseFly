@@ -13,7 +13,7 @@ import { runBacktest } from '../src/backtest/run.js';
 import { persistBacktestResult } from '../src/backtest/persist.js';
 
 const days = Math.min(730, Math.max(30, Number(process.argv[2]) || 365));
-const perpLimit = Math.min(30, Math.max(1, Number(process.argv[3]) || 12));
+const perpLimit = Math.min(30, Math.max(1, Number(process.argv[3]) || 20));
 const config = loadConfig();
 const logger = createLogger({
   dir: config.paths.logDir,

@@ -166,6 +166,12 @@
                 <option value="365">1 year</option>
                 <option value="30">30 days</option>
               </select>
+              <select id="mktBackfillSymbols" class="select" aria-label="Backfill symbols">
+                <option value="60" selected>Top 60 perps</option>
+                <option value="30">Top 30 perps</option>
+                <option value="100">Top 100 perps</option>
+                <option value="150">Top 150 perps</option>
+              </select>
               <button id="mktBackfill" class="btn" type="button">Run backfill</button>
             </div>
           </div>
@@ -270,8 +276,9 @@
                 </select>
                 <select id="btPerps" class="select" aria-label="Perps in panel">
                   <option value="8">8 perps</option>
-                  <option value="12" selected>12 perps</option>
-                  <option value="20">20 perps</option>
+                  <option value="12">12 perps</option>
+                  <option value="20" selected>20 perps</option>
+                  <option value="30">30 perps</option>
                 </select>
                 <button id="btRun" class="btn" type="button">Run backtest</button>
                 <span id="btStatus" class="hint"></span>

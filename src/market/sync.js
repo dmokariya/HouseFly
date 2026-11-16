@@ -175,7 +175,7 @@ export function createMarketSync({ client, repos, logger, universeLimits = DEFAU
     return [...perps, ...spot];
   }
 
-  async function runBackfill({ days = 365, maxPerps = 30 } = {}) {
+  async function runBackfill({ days = 365, maxPerps = 60 } = {}) {
     const startedAt = Date.now();
     backfillJob = {
       running: true,

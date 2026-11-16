@@ -174,14 +174,14 @@ Every 5 minutes while Power is ON (and once at Power ON):
    `top_tag=tradfi`. Options remain viewable in Market/API Explorer but are not traded.
 3. **Spot:** keep `contract_type=spot`, `state=live`, `trading_status=operational`, and
    INR-quoted pairs only (`*_INR`). Spot is long-only. Currently four pairs are live.
-4. **Perp filters:** 24h `turnover_usd ≥ 1,000,000`, spread ≤10 bps, top-of-book depth
-   ≥5,000 USD, taker fee ≤10 bps round trip, |funding| ≤10 bps per 8h, ≥60 days of history.
-5. **Spot filters:** 24h INR turnover ≥5,000,000, spread ≤25 bps, top-of-book depth
-   ≥₹500,000, fee ≤0.1% per side (actual product), ≥60 days of history. No funding/OI.
-6. Compute a composite score per market type: liquidity 35%, spread 20%, fee 15%,
-   volatility suitability 15%, funding 10% (perps only), history 5% (weights in
-   `config/universe.json`).
-7. Rank; the top 40 perps form the **watch universe**; the top 30 perps are eligible for
+4. **Perp filters:** 24h `turnover_usd ≥ 200,000`, spread ≤15 bps, top-of-book depth
+   ≥500 USD, taker fee ≤10 bps round trip, |funding| ≤15 bps per 8h, ≥60 days of history.
+5. **Spot filters:** 24h INR turnover ≥200,000, spread ≤75 bps, top-of-book depth
+   ≥₹100,000, fee ≤0.1% per side (actual product), ≥60 days of history. No funding/OI.
+6. Compute a composite score per market type: liquidity 30%, spread 18%, fee 12%,
+   volatility suitability 14%, funding 8% (perps only), history 5%, measured backtest
+   profitability 13% (weights in `config/universe.json`).
+7. Rank; the top 60 perps form the **watch universe**; up to 40 perps are eligible for
    new positions (compute cap). All eligible spot pairs are included. Strategies may
    require additional filters (e.g., cross-sectional needs ≥10 instruments).
 8. Record every inclusion/exclusion with the metric that caused it. Instruments can return
