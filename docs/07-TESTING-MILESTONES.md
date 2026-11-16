@@ -247,6 +247,13 @@ OFF guards verified; 94 automated tests pass.
 ### M7 — Edge Score, promotion, allocation, idle regime
 
 - Metrics, score, rank, states, allocation, idle activation/exit, audit.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+119 backtest cells scored and gated; 0 paper cells; 0 promotions; both wallets idle; single
+trade cannot promote; caps and 3-day idle exit covered by tests; Edge tab and global banner
+live.
+
 - Tests: worked example, single-trade immunity, hysteresis, caps, idle, reasons.
 - Exit: Edge Scorecard displays all cells; promotion/demotion history is auditable.
 
@@ -391,16 +398,16 @@ verification) at each milestone; M1 is reflected below.
 | F33 | Risk-limit file + hash/SAFE MODE | risk/limits | Settings | Implemented | M1 hash+SAFE MODE; enforcement M8 |
 | F34 | Pre-trade checks + sizing | risk | Trades drawer | Planned | |
 | F35 | Daily loss/drawdown enforcement | risk | Overview | Planned | |
-| F36 | Edge Score formula | learning/edge | Edge | Planned | per strategy×regime×market_type cell |
-| F37 | Promotion/demotion/rank | learning/ranker | Edge/Strategies | Planned | |
-| F38 | Capital allocation | learning/allocator | Edge | Planned | |
-| F39 | Idle Capital Regime | learning/idle | Overview/Edge | Planned | |
+| F36 | Edge Score formula | learning/edge | Edge | Verified | M7 worked example |
+| F37 | Promotion/demotion/rank | learning/ranker | Edge/Strategies | Verified | M7 streaks+rank |
+| F38 | Capital allocation | learning/allocator | Edge | Verified | M7 caps+idle |
+| F39 | Idle Capital Regime | learning/idle | Overview/Edge | Verified | M7 active both wallets |
 | F40 | MFE/MAE/ROI/invested/duration | learning/journal | Trades | Planned | |
 | F41 | Overview cards/charts | web | Overview | Planned | |
 | F42 | Running Trades table/drawer | web | Running | Implemented | M6 trade table; drawer M9 |
 | F43 | Trade History filters/export | web | History | Implemented | M6 history; filters M9 |
 | F44 | Strategies & Regimes tab | web | Strategies | Implemented | M4 status+signals; promo history M7 |
-| F45 | Edge Scorecard tab | web | Edge | Planned | |
+| F45 | Edge Scorecard tab | web | Edge | Verified | M7 |
 | F46 | Paper Wallet tab | web | Wallet | Verified | M6 |
 | F47 | Market & API Explorer tab | web | Market/API | Implemented | M3 table+regimes; chart in M9 |
 | F48 | Logs & System Health tab | web | Logs | Planned | |

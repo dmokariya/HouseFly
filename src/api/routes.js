@@ -68,6 +68,7 @@ export function createApiRouter(context) {
       break: Boolean(context.breakEngine.active()),
       wallet: context.execution.walletSummary(),
       openPositions: repos.positions.openCount(),
+      idle: repos.edge.latestIdle(),
       risk: {
         ok: config.riskStatus.ok,
         actualHash: config.riskStatus.actualHash,
@@ -411,6 +412,29 @@ export function createApiRouter(context) {
       if (req.method === 'POST' && url.pathname === '/api/break/resume') {
         const status = context.breakEngine.resume({ actor: 'user' });
         return sendJson(res, 200, { ok: true, break: status });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/edge') {
+        return sendJson(res, 200, { ok: true, ...context.edgeService.view() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/edge/evaluate') {
+        const summary = context.edgeService.run();
+        return sendJson(res, 200, { ok: true, summary, ...context.edgeService.view() });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/edge/history') {
+        const strategyId = url.searchParams.get('strategy');
+        const regime = url.searchParams.get('regime');
+        const marketType = url.searchParams.get('marketType');
+        const source = url.searchParams.get('source') || 'paper';
+        if (!strategyId || !regime || !marketType) {
+          return sendJson(res, 400, { ok: false, error: 'cell_required' });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          history: repos.edge.history(strategyId, regime, marketType, source, 120),
+        });
       }
 
       if (req.method === 'GET' && url.pathname === '/api/market/summary') {

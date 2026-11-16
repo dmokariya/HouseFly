@@ -3,11 +3,11 @@ export function createPositionsRepository(db) {
     INSERT INTO positions (
       mode, market_type, symbol, status, opened_at, strategy_id, signal_id, side, qty,
       entry_price, notional, margin, leverage, stop, target, liquidation, regime,
-      time_stop_hours, fees_entry, last_price, updated_at
+      time_stop_hours, fees_entry, spread_cost, slippage_cost, last_price, updated_at
     ) VALUES (
       @mode, @market_type, @symbol, 'open', @opened_at, @strategy_id, @signal_id, @side, @qty,
       @entry_price, @notional, @margin, @leverage, @stop, @target, @liquidation, @regime,
-      @time_stop_hours, @fees_entry, @last_price, @updated_at
+      @time_stop_hours, @fees_entry, @spread_cost, @slippage_cost, @last_price, @updated_at
     )
   `);
   const markStmt = db.prepare(
@@ -16,7 +16,8 @@ export function createPositionsRepository(db) {
   const closeStmt = db.prepare(`
     UPDATE positions SET
       status = 'closed', closed_at = ?, exit_price = ?, exit_reason = ?, fees_exit = ?,
-      gross_pnl = ?, net_pnl = ?, funding_paid = ?, last_price = ?, updated_at = ?
+      gross_pnl = ?, net_pnl = ?, funding_paid = ?, spread_cost = ?, slippage_cost = ?,
+      last_price = ?, updated_at = ?
     WHERE id = ?
   `);
   const getStmt = db.prepare('SELECT * FROM positions WHERE id = ?');
@@ -34,8 +35,21 @@ export function createPositionsRepository(db) {
   return {
     create: (row) => Number(insertStmt.run(row).lastInsertRowid),
     mark: (id, { lastPrice, mfePct, maePct }) => markStmt.run(lastPrice, mfePct, maePct, Date.now(), id),
-    close: (id, { exitPrice, exitReason, feesExit, grossPnl, netPnl, fundingPaid = 0, closedAt = Date.now() }) =>
-      closeStmt.run(closedAt, exitPrice, exitReason, feesExit, grossPnl, netPnl, fundingPaid, exitPrice, Date.now(), id),
+    close: (id, { exitPrice, exitReason, feesExit, grossPnl, netPnl, fundingPaid = 0, spreadCost = 0, slippageCost = 0, closedAt = Date.now() }) =>
+      closeStmt.run(
+        closedAt,
+        exitPrice,
+        exitReason,
+        feesExit,
+        grossPnl,
+        netPnl,
+        fundingPaid,
+        spreadCost,
+        slippageCost,
+        exitPrice,
+        Date.now(),
+        id,
+      ),
     get: (id) => getStmt.get(id) || null,
     open: () => openStmt.all(),
     openByMode: (mode) => openByModeStmt.all(mode),

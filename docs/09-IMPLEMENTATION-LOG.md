@@ -319,3 +319,56 @@ accounting; they are not live orders.
 **M6 exit tests:** 94/94 automated tests pass; paper trade cycles completed for perps and
 spot in the UI; Break dispositions, close-only Manual, wallet ledger, restart recovery and
 Power guards verified.
+
+---
+
+## M7 — Edge Score, rank, allocation and Idle Capital (2026-11-16)
+
+**Status:** complete. Scores, gates, streaks, promotion rules, allocation caps and the idle
+regime are implemented and shown in the dashboard. No live allocation exists yet.
+
+### Built
+
+| Area | Files | Result |
+|------|-------|--------|
+| Score | `learning/edge.js` | documented formula: sigmoid(LCB/friction), geometric quality, N/(N+30), score 0–100 |
+| Gates | `learning/edge.js` | paper evidence, 100 trades, 28 days, E>0, LCB>0, friction ≥3, PF ≥1.2, DD ≤20%, consistency, stability, regime |
+| Streaks | `learning/edge.js`, `repositories/edge.js` | one update per IST day; 3 consecutive passes to promote; 3 failures to demote |
+| Rank | `learning/edge-service.js` | percentile within the same market type; top-50% condition for promotion |
+| Allocation | `learning/edge.js` | Edge-weighted budgets, 90% total cap, 20% per strategy, idle when nothing qualifies |
+| Idle regime | `learning/edge-service.js` | per wallet; 3 eligible daily evaluations to exit; 25/50/75% ramp after idle |
+| Persistence | migration 008, `repositories/edge.js` | score history, streaks, promotions, allocations, idle records |
+| UI | Edge tab, global banner | scorecard, filters, source badge, gates, allocations, promotions, “Evaluate now”, idle banner |
+
+### Live verification
+
+- **119 backtest cells scored** from run #2; scores range 9.5–39.2.
+- Every cell is gated: `source_not_paper` plus friction/LCB/expectancy/sample failures.
+  Backtest cells can never promote.
+- **0 paper cells**, **0 allocations**, **0 promotions**; both wallets are **IDLE**.
+- The global banner and Edge tab show: “IDLE CAPITAL — live allocation is 0% … paper
+  evidence continues.”
+- A synthetic single paper trade is scored (N=1) but stays `shadow` with
+  `insufficient_paper_trades`; no promotion is recorded.
+- Unit tests cover the documented worked example (score ≈54.65), gate reasons, daily streak
+  behaviour, 3-day promotion, single-trade blocking, and allocation caps.
+
+### Rules now enforced
+
+- A backtest can inform a score but cannot authorise paper/live promotion.
+- No single trade can change state: promotion needs 100 paper trades, 28 days, all gates,
+  top-50% rank and 3 consecutive daily passes.
+- Allocation never exceeds 90% of a wallet or 20% per strategy; no eligible cell means 0%
+  and Idle Capital.
+- Idle exit needs 3 consecutive eligible daily evaluations and starts at reduced size.
+- Manual paper trades (`strategy_id = null`) are excluded from Edge evidence.
+
+### Limits
+
+- Live arming and the live broker are M8; `live_candidate` cannot place real orders yet.
+- Paper evidence is currently empty because no strategy signal has fired since AutoTrader
+  was enabled; the UI states this rather than inventing numbers.
+- Funding cost remains excluded; cells that depend on funding cannot pass until settled.
+
+**M7 exit tests:** 100/100 automated tests pass; scores/gates/rank/allocation/idle verified;
+single-trade promotion blocked; caps enforced; idle per wallet active and audited.

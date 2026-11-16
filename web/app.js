@@ -40,6 +40,7 @@ const backtests = {
 
 const tradesState = { mode: 'open', rows: [] };
 const walletState = { data: null, ledger: [] };
+const edgeState = { data: null, type: 'all', source: 'all' };
 
 const istClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
@@ -123,8 +124,17 @@ function stateClass(state, good = 'open') {
 
 function renderBanner(status) {
   const banner = $('banner');
+  const idle = (status.idle || []).filter((row) => row.active);
   if (status.risk.ok && !status.power.safeMode) {
+    if (idle.length) {
+      banner.classList.remove('hidden');
+      banner.classList.add('warn');
+      const wallets = idle.map((row) => (row.wallet === 'perp' ? 'perps' : 'spot')).join(' + ');
+      banner.textContent = `IDLE CAPITAL — live allocation is 0% for ${wallets}: no live-eligible cell. Paper evidence continues; no real capital is deployed.`;
+      return;
+    }
     banner.classList.add('hidden');
+    banner.classList.remove('warn');
     banner.textContent = '';
     return;
   }
@@ -311,7 +321,7 @@ function render(status) {
   setText('sbWs', `WS pub ${pub.state}${priv.state && priv.state !== 'stopped' ? ` · priv ${priv.state}` : ''}`, stateClass(pub.state));
   setText('sbClock', `Clock ${skew === null || skew === undefined ? '—' : `${skew}ms`}`, Math.abs(skew || 0) <= 3000 ? 'ok' : 'bad');
   setText('sbQuota', `Quota ${conn.rate ? `${conn.rate.used}/${conn.rate.limit}` : '—'}`, '');
-  setText('sbMode', `Mode ${status.app.mode.toUpperCase()} · Auto ${autoOn ? 'ON' : 'OFF'} · Break ${status.break ? 'ON' : 'OFF'}`);
+  setText('sbMode', `Mode ${status.app.mode.toUpperCase()} · Auto ${autoOn ? 'ON' : 'OFF'} · Break ${status.break ? 'ON' : 'OFF'}${(status.idle || []).some((row) => row.active) ? ' · Idle ON' : ''}`);
   setText('sbRisk', `Risk ${status.risk.ok ? '●' : '✕'} ${String(status.risk.actualHash).slice(0, 8)}`, status.risk.ok ? 'ok' : 'bad');
   setText('sbVersion', `v${status.app.version}`);
 }
@@ -388,7 +398,7 @@ function openAckDialog() {
 
 /* ---------- views ---------- */
 function switchView(name) {
-  const target = ['explorer', 'market', 'strategies', 'trades', 'wallet'].includes(name)
+  const target = ['explorer', 'market', 'strategies', 'trades', 'wallet', 'edge'].includes(name)
     ? name
     : 'overview';
   for (const button of document.querySelectorAll('.tab')) {
@@ -397,12 +407,14 @@ function switchView(name) {
   $('view-overview').classList.toggle('hidden', target !== 'overview');
   $('view-market').classList.toggle('hidden', target !== 'market');
   $('view-strategies').classList.toggle('hidden', target !== 'strategies');
+  $('view-edge').classList.toggle('hidden', target !== 'edge');
   $('view-trades').classList.toggle('hidden', target !== 'trades');
   $('view-wallet').classList.toggle('hidden', target !== 'wallet');
   $('view-explorer').classList.toggle('hidden', target !== 'explorer');
   if (target === 'explorer') ensureExplorer().catch((err) => toast(err.message, 'error'));
   if (target === 'market') ensureMarket().catch((err) => toast(err.message, 'error'));
   if (target === 'strategies') ensureStrategies().catch((err) => toast(err.message, 'error'));
+  if (target === 'edge') loadEdge().catch((err) => toast(err.message, 'error'));
   if (target === 'trades') loadTrades().catch((err) => toast(err.message, 'error'));
   if (target === 'wallet') loadWallet().catch((err) => toast(err.message, 'error'));
   if (location.hash !== `#${target}`) history.replaceState(null, '', `#${target}`);
@@ -959,6 +971,160 @@ function startBacktestPolling() {
   };
   tick();
   backtests.pollTimer = setInterval(tick, 2000);
+}
+
+/* ---------- Edge Scorecard ---------- */
+async function loadEdge() {
+  const data = await api('/api/edge');
+  edgeState.data = data;
+  renderEdge();
+}
+
+function renderEdge() {
+  const data = edgeState.data;
+  if (!data) return;
+  const cells = data.cells || [];
+  const liveEligible = cells.filter(
+    (cell) => !cell.gated && ['live', 'live_candidate'].includes(cell.state),
+  ).length;
+  const idle = (data.idle || []).filter((row) => row.active);
+  setText('edCells', String(cells.length));
+  setText('edPaper', String(cells.filter((cell) => cell.source === 'paper').length));
+  setText('edEligible', String(liveEligible));
+  setText('edIdle', idle.length ? idle.map((row) => row.wallet).join(' + ') : 'off');
+  setText(
+    'edLastRun',
+    data.lastRun?.ts
+      ? `Last evaluation ${istDateTime.format(new Date(data.lastRun.ts))} IST · ${data.lastRun.cells} cells`
+      : 'Not evaluated yet',
+    'hint',
+  );
+
+  const idleBanner = $('idleBanner');
+  if (idle.length) {
+    idleBanner.classList.remove('hidden');
+    idleBanner.textContent = `IDLE CAPITAL — live allocation is 0% for ${idle
+      .map((row) => (row.wallet === 'perp' ? 'perps' : 'spot'))
+      .join(' + ')}. No cell passes the live gates. Paper evidence continues.`;
+  } else {
+    idleBanner.classList.add('hidden');
+  }
+
+  const rows = cells.filter(
+    (cell) =>
+      (edgeState.type === 'all' || cell.market_type === edgeState.type) &&
+      (edgeState.source === 'all' || cell.source === edgeState.source),
+  );
+  const tbody = $('edRows');
+  tbody.textContent = '';
+  for (const cell of rows) {
+    const tr = document.createElement('tr');
+    const gates = cell.gateReasons?.length ? cell.gateReasons.slice(0, 2).join(', ') : 'pass';
+    const values = [
+      cell.strategy_id,
+      cell.market_type,
+      cell.regime,
+      cell.source,
+      String(cell.trades),
+      cell.win_rate === null ? '—' : (cell.win_rate * 100).toFixed(1),
+      cell.profit_factor === null ? '—' : Number(cell.profit_factor).toFixed(2),
+      cell.expectancy === null ? '—' : Number(cell.expectancy).toFixed(2),
+      cell.lcb === null ? '—' : Number(cell.lcb).toFixed(2),
+      cell.max_dd_pct === null ? '—' : Number(cell.max_dd_pct).toFixed(1),
+      cell.friction_multiple === null ? '—' : Number(cell.friction_multiple).toFixed(2),
+      cell.stability === null ? '—' : Number(cell.stability).toFixed(2),
+      cell.score === null ? '—' : Number(cell.score).toFixed(1),
+      cell.rank_pct === null ? '—' : Number(cell.rank_pct).toFixed(0),
+      cell.state,
+      gates,
+    ];
+    values.forEach((value, index) => {
+      const td = document.createElement('td');
+      td.textContent = value;
+      if (index === 15) td.title = cell.gateReasons?.join(', ') || 'all gates pass';
+      if (index === 14) {
+        td.className = ['live', 'live_candidate'].includes(cell.state) ? 'pos' : '';
+      }
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  }
+  if (!rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 16;
+    td.className = 'hint';
+    td.textContent = 'No scored cells yet. Evaluate after a backtest or paper trades.';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+
+  const allocations = $('allocationRows');
+  allocations.textContent = '';
+  for (const row of data.allocations || []) {
+    const tr = document.createElement('tr');
+    for (const value of [
+      row.strategy_id,
+      row.regime,
+      row.market_type,
+      row.wallet,
+      money(row.budget, row.wallet === 'spot' ? '₹' : '$'),
+      `${(Number(row.weight) * 100).toFixed(1)}%`,
+      Number(row.edge_score).toFixed(1),
+    ]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.appendChild(td);
+    }
+    allocations.appendChild(tr);
+  }
+  if (!(data.allocations || []).length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 7;
+    td.className = 'hint';
+    td.textContent = 'No live allocation: Idle Capital.';
+    tr.appendChild(td);
+    allocations.appendChild(tr);
+  }
+
+  const promotions = $('promotionRows');
+  promotions.textContent = '';
+  for (const row of data.promotions || []) {
+    const li = document.createElement('li');
+    const time = document.createElement('span');
+    time.className = 'a-time';
+    time.textContent = istDateTime.format(new Date(row.ts));
+    const text = document.createElement('span');
+    text.className = 'a-action';
+    text.textContent = `${row.strategy_id} ${row.regime}/${row.market_type}: ${row.from_state} → ${row.to_state} · score ${row.score === null ? '—' : Number(row.score).toFixed(1)}`;
+    const actor = document.createElement('span');
+    actor.className = 'a-actor';
+    actor.textContent = row.actor || 'system';
+    li.append(time, text, actor);
+    promotions.appendChild(li);
+  }
+  if (!(data.promotions || []).length) {
+    const li = document.createElement('li');
+    li.textContent = 'No promotions or demotions yet.';
+    promotions.appendChild(li);
+  }
+}
+
+async function evaluateEdge() {
+  const button = $('edEvaluate');
+  button.disabled = true;
+  try {
+    const result = await api('/api/edge/evaluate', { method: 'POST', body: '{}' });
+    toast(`Evaluated ${result.summary.cells} cells · ${result.summary.paperCells} paper · ${result.summary.backtestCells} backtest.`);
+    edgeState.data = result;
+    renderEdge();
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /* ---------- Trades ---------- */
@@ -1560,6 +1726,20 @@ function wire() {
   $('autoBtn').addEventListener('click', toggleAutoTrader);
   $('breakBtn').addEventListener('click', openBreakFlow);
   $('manualSubmit').addEventListener('click', placeManualOrder);
+  $('edEvaluate').addEventListener('click', evaluateEdge);
+  $('edSource').addEventListener('change', (event) => {
+    edgeState.source = event.target.value;
+    renderEdge();
+  });
+  for (const button of document.querySelectorAll('.filter[data-edge-type]')) {
+    button.addEventListener('click', () => {
+      edgeState.type = button.dataset.edgeType;
+      for (const peer of document.querySelectorAll('.filter[data-edge-type]')) {
+        peer.classList.toggle('is-active', peer === button);
+      }
+      renderEdge();
+    });
+  }
   $('depositBtn').addEventListener('click', () => walletMove('deposit'));
   $('withdrawBtn').addEventListener('click', () => walletMove('withdraw'));
   $('breakDialog').addEventListener('close', (event) => {

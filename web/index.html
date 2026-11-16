@@ -35,6 +35,7 @@
       <button class="tab is-active" type="button" data-view="overview">Overview</button>
       <button class="tab" type="button" data-view="market">Market</button>
       <button class="tab" type="button" data-view="strategies">Strategies</button>
+      <button class="tab" type="button" data-view="edge">Edge</button>
       <button class="tab" type="button" data-view="trades">Trades</button>
       <button class="tab" type="button" data-view="wallet">Wallet</button>
       <button class="tab" type="button" data-view="explorer">API Explorer</button>
@@ -232,6 +233,64 @@
               </div>
               <pre id="btReport" class="response hidden"></pre>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-edge" class="view hidden" aria-label="Edge Scorecard">
+        <div class="strategies">
+          <div class="market-bar">
+            <div class="market-chips">
+              <span class="chip">Cells <strong id="edCells">—</strong></span>
+              <span class="chip">Paper cells <strong id="edPaper">—</strong></span>
+              <span class="chip">Live eligible <strong id="edEligible">—</strong></span>
+              <span class="chip">Idle <strong id="edIdle">—</strong></span>
+            </div>
+            <div class="market-actions">
+              <button id="edEvaluate" class="btn" type="button">Evaluate now</button>
+              <span id="edLastRun" class="hint"></span>
+            </div>
+          </div>
+
+          <div id="idleBanner" class="wallet-banner hidden"></div>
+
+          <div class="market-filters">
+            <button class="chip filter is-active" type="button" data-edge-type="all">All</button>
+            <button class="chip filter" type="button" data-edge-type="perp">Perps</button>
+            <button class="chip filter" type="button" data-edge-type="spot">Spot</button>
+            <select id="edSource" class="select" aria-label="Score source">
+              <option value="all">All sources</option>
+              <option value="paper">Paper</option>
+              <option value="backtest">Backtest</option>
+            </select>
+          </div>
+
+          <div class="market-table-wrap">
+            <table class="market-table small-table">
+              <thead>
+                <tr>
+                  <th>Strategy</th><th>Type</th><th>Regime</th><th>Source</th><th>N</th>
+                  <th>Win%</th><th>PF</th><th>Exp</th><th>LCB</th><th>DD%</th>
+                  <th>Friction×</th><th>Stability</th><th>Score</th><th>Rank</th><th>State</th><th>Gates</th>
+                </tr>
+              </thead>
+              <tbody id="edRows"></tbody>
+            </table>
+          </div>
+
+          <div class="panel-like">
+            <h2>Allocations</h2>
+            <div class="market-table-wrap short">
+              <table class="market-table small-table">
+                <thead><tr><th>Strategy</th><th>Regime</th><th>Type</th><th>Wallet</th><th>Budget</th><th>Weight</th><th>Score</th></tr></thead>
+                <tbody id="allocationRows"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-like">
+            <h2>Promotions / demotions</h2>
+            <ul id="promotionRows" class="audit"></ul>
           </div>
         </div>
       </section>

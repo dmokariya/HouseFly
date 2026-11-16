@@ -148,6 +148,8 @@ export function createPaperBroker({ db, repos, config, getQuote, logger }) {
       regime: intent.regime || null,
       time_stop_hours: intent.timeStopHours ?? null,
       fees_entry: fee,
+      spread_cost: qty * contractValue * Math.max(0, (quote.ask - quote.bid) / 2),
+      slippage_cost: qty * contractValue * price * (slippageBps / 10_000),
       last_price: price,
       updated_at: now,
     });
@@ -234,6 +236,8 @@ export function createPaperBroker({ db, repos, config, getQuote, logger }) {
       netPnl: net,
       fundingPaid: 0,
       closedAt: now,
+      spreadCost: (position.spread_cost || 0) + position.qty * contractValue * Math.max(0, (quote.ask - quote.bid) / 2),
+      slippageCost: (position.slippage_cost || 0) + position.qty * contractValue * price * (slippageBps / 10_000),
     });
     logger.info('paper position closed', { positionId, reason, price, net });
     return repos.positions.get(position.id);

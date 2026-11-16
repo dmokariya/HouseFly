@@ -15,11 +15,13 @@ import { createBacktestRepository } from './db/repositories/backtest.js';
 import { createWalletRepository } from './db/repositories/wallet.js';
 import { createOrdersRepository } from './db/repositories/orders.js';
 import { createBreakRepository } from './db/repositories/break.js';
+import { createEdgeRepository } from './db/repositories/edge.js';
 import { createQuoteProvider } from './execution/quotes.js';
 import { createPaperBroker } from './execution/paper-broker.js';
 import { createExecutionService } from './execution/service.js';
 import { createBreakEngine } from './engine/break.js';
 import { createAutoTrader } from './engine/autotrader.js';
+import { createEdgeService } from './learning/edge-service.js';
 import { createScheduler } from './engine/scheduler.js';
 import { createPowerEngine } from './engine/power.js';
 import { createHealthMonitor } from './engine/health.js';
@@ -72,6 +74,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     wallet: createWalletRepository(db),
     orders: createOrdersRepository(db),
     break: createBreakRepository(db),
+    edge: createEdgeRepository(db),
   };
 
   const seededUsd = repos.wallet.get('USD');
@@ -180,6 +183,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   repos.strategies.upsertStrategies(strategyRows());
   const runner = createStrategyRunner({ repos, logger });
   const backtests = createBacktestService({ rootDir, repos, config, logger });
+  const edgeService = createEdgeService({ repos, config, logger });
 
   scheduler.register('health', config.app.scheduler.healthSampleMs, () =>
     healthMonitor.sample('scheduled'),
@@ -203,6 +207,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   scheduler.register('strategies', 300_000, () => runner.runNow());
   scheduler.register('positions', 5_000, () => execution.manage());
   scheduler.register('autotrader', 15_000, () => autoTrader.run());
+  scheduler.register('edge', 900_000, () => edgeService.run());
 
   power.boot();
 
@@ -234,6 +239,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     autoTrader,
     breakEngine,
     quoteProvider,
+    edgeService,
     safeMode,
     integrityOk,
     migrationResult,
