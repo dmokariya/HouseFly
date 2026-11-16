@@ -317,7 +317,8 @@ Rules:
 
 ## 6. Initial feature register
 
-All rows start **Planned**. This is the baseline the implementation will update.
+All rows started **Planned**. Statuses are updated only with evidence (test output, manual
+verification) at each milestone; M1 is reflected below.
 
 | ID | Feature | Module | UI | Status | Notes |
 |----|---------|--------|----|--------|-------|
