@@ -554,3 +554,21 @@ dialog input {
 .state-live { color: var(--green); }
 #stDecisions { max-height: 260px; }
 #stDecisions li { grid-template-columns: 90px 1fr auto; }
+
+/* ---------- backtests ---------- */
+.bt-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.bt-runs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.bt-run {
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.bt-run:hover { border-color: var(--border); }
+.bt-run.is-selected { border-color: rgba(245, 185, 66, 0.4); background: var(--amber-soft); }
+.bt-run small { color: var(--muted); display: block; font-size: 9.5px; }
+#btReport { max-height: 420px; }

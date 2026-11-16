@@ -255,9 +255,16 @@ becoming 15 copies of the same trade.
 
 ### 2.2 Testing results
 
-This plan is pre-implementation, so the catalogue above defines logic and parameter ranges,
-not results. After M5, every strategy version will have a stored result block attached to
-its row in the Strategies tab and in this document's companion report:
+The catalogue defines version **1.0.0** logic and parameter ranges. The first full M5
+validation (2026-11-16) ran 365 days over 16 symbols (12 perps + 4 INR spot) and produced
+**63,485 trades across 119 cells**. No cell cleared the gates: every cell failed the 3×
+friction multiple, 117 also failed the LCB, and several failed sample/consistency/stability.
+The execution-parameter optimizer found only overfit candidates (S02: +6.52 IS expectancy,
+−5.19 validation, adjusted p = 1.0), so nothing was promoted.
+
+Stored reports: `data/reports/backtest-2.md` and `.json` (run #1 preserved). Every cell row
+records the strategy version and parameter snapshot. Results are updated only by new runs;
+old reports are never overwritten.
 
 - data range and cost model;
 - in-sample, validation, OOS and forward-paper trades, net P&L, PF, expectancy, DD,

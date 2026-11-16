@@ -121,6 +121,12 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
   if (!universe.weights || !universe.perp || !universe.spot) {
     throw new Error('config: universe.json must define weights, perp and spot gates');
   }
+  const { data: costs } = readJson(path.join(rootDir, 'config', 'costs.json'), 'config/costs.json');
+  if (!costs.perp || !costs.spot) throw new Error('config: costs.json must define perp and spot');
+  const { data: strategyRanges } = readJson(
+    path.join(rootDir, 'config', 'strategies.json'),
+    'config/strategies.json',
+  );
 
   const actualHash = crypto.createHash('sha256').update(riskRaw).digest('hex');
   let approved = null;
@@ -164,6 +170,8 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
     app: { ...app, port, host: app.host },
     riskLimits,
     universe,
+    costs,
+    strategyRanges,
     riskStatus: {
       ok: riskOk,
       actualHash,

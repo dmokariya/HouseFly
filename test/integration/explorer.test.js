@@ -140,3 +140,42 @@ test('strategy endpoints list 15 strategies and run an evaluation', async (t) =>
   assert.equal(run.body.summary.evaluated, 0);
   assert.equal(run.body.summary.errors, 0);
 });
+
+test('backtest service runs in a worker and persists a report', async (t) => {
+  const root = makeTempRoot();
+  const { app, base } = await bootFrom(root);
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+
+  const started = await json(base, '/api/backtest/run', {
+    method: 'POST',
+    body: JSON.stringify({ days: 30, perpLimit: 1 }),
+  });
+  assert.ok([202, 409].includes(started.res.status));
+
+  let status = null;
+  for (let i = 0; i < 100; i += 1) {
+    const response = await json(base, '/api/backtest/status');
+    status = response.body.status;
+    if (!status.running) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(status.running, false);
+  assert.equal(status.error, null);
+
+  const runs = await json(base, '/api/backtest/runs');
+  assert.equal(runs.res.status, 200);
+  assert.ok(runs.body.runs.length >= 1);
+  const runId = runs.body.runs[0].id;
+
+  const run = await json(base, `/api/backtest/runs/${runId}`);
+  assert.equal(run.res.status, 200);
+  assert.equal(run.body.run.status, 'complete');
+  assert.ok(Array.isArray(run.body.cells));
+
+  const report = await fetch(`${base}/api/backtest/report/${runId}`);
+  assert.equal(report.status, 200);
+  assert.match(await report.text(), /HOUSEFLY backtest diagnostics/);
+});

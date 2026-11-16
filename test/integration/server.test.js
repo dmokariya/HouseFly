@@ -43,7 +43,7 @@ test('cold start: power is OFF, WAL is on, dashboard and assets serve', async (t
   assert.equal(body.status.power.scheduler.running, false);
   assert.equal(body.status.risk.ok, true);
   assert.equal(body.status.data.journalMode, 'wal');
-  assert.equal(body.status.data.migrations, 4);
+  assert.equal(body.status.data.migrations, 6);
   assert.equal(body.status.app.mode, 'paper');
   assert.equal(body.status.env.hasApiKey, false);
   assert.equal(body.status.server.host, '127.0.0.1');
@@ -127,7 +127,7 @@ test('restart is idempotent and never auto-resumes Power', async (t) => {
   });
   const { body } = await json(second.base, '/api/status');
   assert.equal(body.status.power.power, 'off');
-  assert.equal(body.status.data.migrations, 4);
+  assert.equal(body.status.data.migrations, 6);
   const bootRows = second.app.context.db
     .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'app_boot'")
     .get().n;

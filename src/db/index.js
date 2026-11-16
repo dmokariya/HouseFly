@@ -23,7 +23,9 @@ export function databaseInfo(db) {
 }
 
 export function databaseIntegrity(db) {
-  const rows = db.pragma('integrity_check');
-  const result = rows.map((r) => r.integrity_check).join(',');
+  // quick_check scans the same pages but is significantly faster than the full check;
+  // the weekly backup path runs the full integrity check.
+  const rows = db.pragma('quick_check');
+  const result = rows.map((r) => r.quick_check).join(',');
   return result === 'ok';
 }

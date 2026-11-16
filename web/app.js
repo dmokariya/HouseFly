@@ -31,6 +31,13 @@ const strategies = {
   decisions: [],
 };
 
+const backtests = {
+  runsLoaded: false,
+  runs: [],
+  selectedId: null,
+  pollTimer: null,
+};
+
 const istClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
   hour: '2-digit',
@@ -651,6 +658,14 @@ async function startBackfill() {
 async function ensureStrategies() {
   if (strategies.loaded) return;
   await reloadStrategies();
+  await loadBacktests();
+  try {
+    const { status } = await api('/api/backtest/status');
+    if (status.running) startBacktestPolling();
+    else setText('btStatus', status.summary ? `Last run #${status.runId} complete` : 'No backtest yet', 'hint');
+  } catch {
+    /* status is supplementary */
+  }
 }
 
 async function reloadStrategies() {
@@ -773,6 +788,156 @@ async function runStrategies() {
   } finally {
     button.disabled = false;
   }
+}
+
+/* ---------- Backtests ---------- */
+async function loadBacktests() {
+  const data = await api('/api/backtest/runs?limit=20');
+  backtests.runs = data.runs;
+  backtests.runsLoaded = true;
+  renderBacktestRuns();
+  if (!backtests.selectedId && backtests.runs.length) {
+    selectBacktestRun(backtests.runs[0].id).catch(() => {});
+  }
+}
+
+function renderBacktestRuns() {
+  const container = $('btRuns');
+  container.textContent = '';
+  for (const run of backtests.runs) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `bt-run${backtests.selectedId === run.id ? ' is-selected' : ''}`;
+    const title = document.createElement('span');
+    title.textContent = `#${run.id} · ${run.status}`;
+    const meta = document.createElement('small');
+    const summary = run.summary || {};
+    meta.textContent = `${summary.trades ?? '—'} trades · ${summary.liveEligible ?? '—'} eligible`;
+    button.append(title, meta);
+    button.addEventListener('click', () => selectBacktestRun(run.id));
+    container.appendChild(button);
+  }
+  if (!backtests.runs.length) {
+    const span = document.createElement('span');
+    span.className = 'hint';
+    span.textContent = 'No backtest runs yet.';
+    container.appendChild(span);
+  }
+}
+
+async function selectBacktestRun(runId) {
+  backtests.selectedId = runId;
+  renderBacktestRuns();
+  try {
+    const data = await api(`/api/backtest/runs/${runId}`);
+    renderBacktestCells(data.cells);
+    const report = await fetch(`/api/backtest/report/${runId}`).then((res) => res.text());
+    const reportEl = $('btReport');
+    reportEl.classList.remove('hidden');
+    reportEl.textContent = report;
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+function renderBacktestCells(cells) {
+  const wrap = $('btCellsWrap');
+  wrap.classList.remove('hidden');
+  const tbody = $('btCells');
+  tbody.textContent = '';
+  for (const cell of cells) {
+    const tr = document.createElement('tr');
+    if (cell.gated) tr.className = 'not-eligible';
+    const verdict = cell.gated ? 'gated' : 'eligible';
+    const values = [
+      cell.strategy_id,
+      cell.market_type,
+      cell.regime,
+      String(cell.trades),
+      cell.win_rate === null ? '—' : (cell.win_rate * 100).toFixed(1),
+      cell.profit_factor === null ? '—' : Number(cell.profit_factor).toFixed(2),
+      cell.net_pnl === null ? '—' : Number(cell.net_pnl).toFixed(2),
+      cell.expectancy === null ? '—' : Number(cell.expectancy).toFixed(2),
+      cell.max_dd_pct === null ? '—' : Number(cell.max_dd_pct).toFixed(1),
+      cell.friction_multiple === null ? '—' : Number(cell.friction_multiple).toFixed(2),
+      cell.stability === null ? '—' : Number(cell.stability).toFixed(2),
+      verdict,
+    ];
+    values.forEach((value, index) => {
+      const td = document.createElement('td');
+      td.textContent = value;
+      if (index === 11) td.title = cell.gated ? cell.gateReasons.join(', ') : 'passes all gates';
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  }
+  if (!cells.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 12;
+    td.className = 'hint';
+    td.textContent = 'This run produced no cells.';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+}
+
+async function runBacktest() {
+  const button = $('btRun');
+  button.disabled = true;
+  try {
+    const days = Number($('btDays').value);
+    const perpLimit = Number($('btPerps').value);
+    const result = await api('/api/backtest/run', {
+      method: 'POST',
+      body: JSON.stringify({ days, perpLimit }),
+    });
+    if (!result.started) {
+      toast('A backtest is already running.');
+    } else {
+      toast(`Backtest #${result.runId} started (${days} days, ${perpLimit} perps).`);
+      startBacktestPolling();
+    }
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function startBacktestPolling() {
+  if (backtests.pollTimer) clearInterval(backtests.pollTimer);
+  const tick = async () => {
+    try {
+      const { status } = await api('/api/backtest/status');
+      if (status.running) {
+        const progress = status.progress || {};
+        setText(
+          'btStatus',
+          `Run #${status.runId} · ${progress.processed ?? 0}/${progress.total ?? 0} · ${progress.symbol || ''} ${progress.strategy || ''}`,
+          'hint',
+        );
+        return;
+      }
+      clearInterval(backtests.pollTimer);
+      backtests.pollTimer = null;
+      if (status.error) {
+        setText('btStatus', `Failed: ${status.error}`, 'hint bad');
+        toast(`Backtest failed: ${status.error}`, 'error');
+      } else if (status.runId) {
+        setText('btStatus', `Run #${status.runId} complete · ${status.summary?.trades ?? 0} trades`, 'hint');
+        await loadBacktests();
+        await selectBacktestRun(status.runId);
+        toast('Backtest complete.');
+      }
+    } catch (err) {
+      clearInterval(backtests.pollTimer);
+      backtests.pollTimer = null;
+      toast(err.message, 'error');
+    }
+  };
+  tick();
+  backtests.pollTimer = setInterval(tick, 2000);
 }
 
 /* ---------- API Explorer ---------- */
@@ -1021,6 +1186,7 @@ function wire() {
   $('mktRefresh').addEventListener('click', refreshMarket);
   $('mktBackfill').addEventListener('click', startBackfill);
   $('stRun').addEventListener('click', runStrategies);
+  $('btRun').addEventListener('click', runBacktest);
   for (const button of document.querySelectorAll('.filter')) {
     button.addEventListener('click', () => {
       market.type = button.dataset.market;

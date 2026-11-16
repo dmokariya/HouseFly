@@ -205,3 +205,60 @@ live Market tab renders with real data and resumes after restart.
 **M4 exit tests:** 70/70 automated tests pass (registry, determinism, signal shape,
 targeted setups, decision gates, spot long-only, conflicts, runner over seeded candles);
 all 15 evaluated live with zero errors.
+
+---
+
+## M5 — backtest, walk-forward, optimizer and diagnostics (2026-11-16)
+
+**Status:** complete. Full-year validation run stored; zero cells qualify, and the report
+explains exactly why. No strategy is promoted by a backtest.
+
+### Built
+
+| Area | Files | Result |
+|------|-------|--------|
+| Costs/fills | `backtest/costs.js` | spread + slippage + fees per fill; liquidation price; funding flagged excluded |
+| Engine | `backtest/engine.js` | next-bar entry, stop-first, latency, partial fills, liquidation buffer, trailing exits, MFE/MAE, full cost split |
+| Metrics | `backtest/metrics.js` | PF, expectancy, LCB, DD, consistency, friction multiple, Sharpe/Sortino, stop/quick-stop rates, IS/OOS folds with 1-day purge |
+| Optimizer | `backtest/optimizer.js`, `config/strategies.json` | 27-combination execution grid, complexity penalty, multiple-testing-adjusted p-value, validation stability |
+| Orchestration | `backtest/run.js`, `worker.js`, `service.js` | worker-thread run, progress, persisted cells/trades, Markdown + JSON reports |
+| Storage | migrations 005/006, `repositories/backtest.js` | runs, per-cell results (with strategy version + params), trade journal |
+| UI | Strategies → Backtests | run controls, progress, run list, cell verdicts, full report viewer |
+
+### Full-year run (run #2)
+
+- 365 days · **16 symbols** (12 perps + 4 INR spot) · 15 strategies
+- **63,485 trades**, **119 cells**, **0 live-eligible**
+- Gate failures: friction multiple <3 in **all 119 cells**; LCB ≤0 in 117; plus sample,
+  consistency and stability failures
+- Signal rejections: 40,838 spot shorts (long-only), 21,488 liquidation-buffer, 1,239 gap
+  through stop, 0 errors
+- Walk-forward: 30-day OOS segments with 1-day purge; stability recorded per cell
+- Optimizer: 27-combination grid on BTC/ETH for S01/S02/S14 — **none recommended**.
+  S02 looked positive in-sample (+6.52/trade) but validation was −5.19/trade, stability 0,
+  adjusted p = 1.0. The overfitting control worked as intended.
+- Report files: `data/reports/backtest-2.md` and `.json`; DB rows preserved. Run #1 is kept
+  as an earlier version.
+
+### Interpretation
+
+The strategies are pre-registered and not tuned on this data. After fees, spread, slippage
+and conservative execution, **no cell clears the 3× friction gate**, so paper promotion is
+correctly blocked. This is the expected outcome of an honest cost model, not an error. The
+next step is not to loosen gates but to keep collecting paper/forward evidence and improve
+strategy selectivity.
+
+### Limits (explicit)
+
+- Funding cost excluded until the unit is verified; funding-dependent cells cannot be
+  treated as live-ready.
+- Spot TDS not modelled; spot cells are pre-TDS.
+- Current product list/universe used → survivorship bias; gates are conservative.
+- Entry logic parameters are fixed at version 1.0.0; the optimizer scans execution
+  parameters (stop ATR, R:R, time stop) and never auto-promotes.
+- Full integrity check moved to the backup path; boot uses `quick_check` (startup ~9 s on a
+  218 MB DB).
+
+**M5 exit tests:** 84/84 automated tests pass (fills, liquidation, stop-first, partial fills,
+metrics, folds, gates, optimizer penalties, worker-driven report); live run stored with
+Markdown and JSON reports.

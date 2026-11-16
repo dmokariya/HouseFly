@@ -157,6 +157,69 @@ export function createApiRouter(context) {
         return sendJson(res, 200, { ok: true, summary });
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/backtest/status') {
+        return sendJson(res, 200, { ok: true, status: context.backtests.status() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/backtest/run') {
+        const body = await readJsonBody(req);
+        const options = {
+          days: Math.min(730, Math.max(30, Number(body.days) || 365)),
+          perpLimit: Math.min(30, Math.max(1, Number(body.perpLimit) || 12)),
+        };
+        if (Array.isArray(body.strategies) && body.strategies.length) {
+          options.strategies = body.strategies.filter((id) => /^S\d{2}$/.test(id));
+        }
+        const result = context.backtests.start(options);
+        return sendJson(res, result.started ? 202 : 409, { ok: result.started, ...result });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/backtest/runs') {
+        const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 20)));
+        return sendJson(res, 200, { ok: true, runs: repos.backtest.listRuns(limit) });
+      }
+
+      const backtestRun = url.pathname.match(/^\/api\/backtest\/runs\/(\d+)$/);
+      if (req.method === 'GET' && backtestRun) {
+        const runId = Number(backtestRun[1]);
+        const run = repos.backtest.getRun(runId);
+        if (!run) return sendJson(res, 404, { ok: false, error: 'not_found' });
+        return sendJson(res, 200, {
+          ok: true,
+          run: { ...run, report_md: undefined },
+          cells: repos.backtest.listCells(runId),
+        });
+      }
+
+      const backtestReport = url.pathname.match(/^\/api\/backtest\/report\/(\d+)$/);
+      if (req.method === 'GET' && backtestReport) {
+        const runId = Number(backtestReport[1]);
+        const run = repos.backtest.getRun(runId);
+        if (!run || !run.report_md) {
+          return sendJson(res, 404, { ok: false, error: 'report_not_found' });
+        }
+        const payload = run.report_md;
+        res.writeHead(200, {
+          'Content-Type': 'text/markdown; charset=utf-8',
+          'Content-Length': Buffer.byteLength(payload),
+          'Cache-Control': 'no-store',
+        });
+        return res.end(payload);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/backtest/cells') {
+        const runId = Number(url.searchParams.get('runId'));
+        if (!runId) return sendJson(res, 400, { ok: false, error: 'runId_required' });
+        return sendJson(res, 200, { ok: true, cells: repos.backtest.listCells(runId) });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/backtest/trades') {
+        const runId = Number(url.searchParams.get('runId'));
+        if (!runId) return sendJson(res, 400, { ok: false, error: 'runId_required' });
+        const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit') || 1000)));
+        return sendJson(res, 200, { ok: true, trades: repos.backtest.listTrades(runId, limit) });
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/market/summary') {
         const universe = repos.market.latestUniverse();
         const productCounts = db

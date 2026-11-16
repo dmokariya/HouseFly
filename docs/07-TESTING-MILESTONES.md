@@ -215,6 +215,13 @@ regimes stored per closed 1h bar; Market tab renders live data. Spot correctly s
 
 - Event-driven engine, cost model, liquidation, WF windows, optimizer, reports, worker;
   perps + spot; `FUNDING:`/`MARK:`/`OI:` history; 1-year 15m/1h dataset.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+365-day run, 16 symbols, 15 strategies, 63,485 trades, 119 cells, 0 live-eligible; all cells
+fail the 3× friction gate; optimizer found only overfit candidates; worker kept the
+dashboard responsive; reports stored as Markdown + JSON.
+
 - Tests: toy strategy P&L, fee/funding math, partial fills, stop-first, liquidation, purge/
   embargo, OOS isolation, reproducibility, multiple-testing penalty, report sections,
   spot fee/TDS warning, funding unit conversion.
@@ -363,11 +370,11 @@ verification) at each milestone; M1 is reflected below.
 | F19 | 5-regime classifier + confidence | engine/regime | Strategies | Verified | M3 per closed 1h bar |
 | F20 | 15 strategy implementations | strategies | Strategies | Verified | M4 |
 | F21 | Signal/decision log incl. no-trade | engine/decision | Strategies | Verified | M4 reasons+conflicts |
-| F22 | Backtest engine + cost model | backtest | Backtest report | Planned | |
-| F23 | Walk-forward + OOS | backtest/walkforward | Backtest report | Planned | |
-| F24 | Optimizer + overfitting penalties | backtest/optimizer | Backtest report | Planned | |
-| F25 | Diagnostics report | backtest/diagnostics | Reports | Planned | |
-| F26 | Strategy version preservation | learning/versions | Strategies | Planned | |
+| F22 | Backtest engine + cost model | backtest | Backtest report | Verified | M5 63k trades |
+| F23 | Walk-forward + OOS | backtest/walkforward | Backtest report | Verified | M5 folds+purge |
+| F24 | Optimizer + overfitting penalties | backtest/optimizer | Backtest report | Verified | M5 27-grid, adj p |
+| F25 | Diagnostics report | backtest/diagnostics | Reports | Verified | M5 MD+JSON |
+| F26 | Strategy version preservation | learning/versions | Strategies | Verified | M5 cells store version+params |
 | F27 | Paper broker + wallet | execution/paper | Wallet/Trades | Planned | |
 | F28 | Paper deposit/withdraw | paper wallet | Wallet | Planned | |
 | F29 | Order lifecycle + idempotency | execution/order-manager | Trades drawer | Planned | |

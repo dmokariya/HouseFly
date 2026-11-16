@@ -11,6 +11,7 @@ import { createHealthRepository } from './db/repositories/health.js';
 import { createPositionsRepository } from './db/repositories/positions.js';
 import { createMarketRepository } from './db/repositories/market.js';
 import { createStrategyRepository } from './db/repositories/strategies.js';
+import { createBacktestRepository } from './db/repositories/backtest.js';
 import { createScheduler } from './engine/scheduler.js';
 import { createPowerEngine } from './engine/power.js';
 import { createHealthMonitor } from './engine/health.js';
@@ -18,6 +19,7 @@ import { createDeltaConnections } from './engine/connections.js';
 import { createMarketSync } from './market/sync.js';
 import { createStrategyRunner } from './engine/strategy-runner.js';
 import { strategyRows, validateRegistry } from './strategies/registry.js';
+import { createBacktestService } from './backtest/service.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -58,6 +60,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     positions: createPositionsRepository(db),
     market: createMarketRepository(db),
     strategies: createStrategyRepository(db),
+    backtest: createBacktestRepository(db),
   };
 
   if (!config.riskStatus.ok) {
@@ -96,7 +99,10 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     logger,
     safeMode,
     onPowerOn: () => connections.start(),
-    onPowerOff: () => connections.stop(),
+    onPowerOff: () => {
+      connections.stop();
+      backtests.close();
+    },
   });
   const healthMonitor = createHealthMonitor({
     db,
@@ -115,6 +121,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   validateRegistry();
   repos.strategies.upsertStrategies(strategyRows());
   const runner = createStrategyRunner({ repos, logger });
+  const backtests = createBacktestService({ rootDir, repos, config, logger });
 
   scheduler.register('health', config.app.scheduler.healthSampleMs, () =>
     healthMonitor.sample('scheduled'),
@@ -153,6 +160,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     connections,
     market,
     runner,
+    backtests,
     safeMode,
     integrityOk,
     migrationResult,

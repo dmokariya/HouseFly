@@ -1,0 +1,18 @@
+{
+  "perp": {
+    "spread_bps_fallback": 2.0,
+    "slippage_bps": 1.0,
+    "funding_included": false
+  },
+  "spot": {
+    "spread_bps_fallback": 15.0,
+    "slippage_bps": 5.0,
+    "tds_modelled": false
+  },
+  "stress": {
+    "spread_multiplier": 1.5,
+    "slippage_multiplier": 2.0
+  },
+  "latency_bars": 1,
+  "partial_fills": true
+}
