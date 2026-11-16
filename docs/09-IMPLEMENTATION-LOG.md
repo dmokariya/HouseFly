@@ -57,3 +57,39 @@ updated at the same time.
 - Live wallet, market data, AutoTrader, Break and Paper/Live toggle are not implemented;
   their buttons/controls do not exist rather than showing fake values.
 - API Explorer, notifications and backups arrive in later milestones.
+
+---
+
+## M2 — connectivity pre-check (2026-11-16)
+
+Credentials were added to `.env` (mode `600`, gitignored) and the app was restarted through
+PowerStation. `.env` values are never logged or sent to the browser; `/api/status` exposes
+booleans only.
+
+### Verified against live Delta India through trueIP
+
+| Probe | Result |
+|-------|--------|
+| Proxy egress IP | `2600:3c16:e001:3d::372` (IPv6, Mumbai proxy) |
+| `GET /v2/products` (public) | 200, rows returned |
+| `GET /v2/tickers/BTCUSD` (public) | 200, mark price returned |
+| `GET /v2/wallet/balances` (signed) | **200, 7 assets** |
+| `GET /v2/positions/margined` (signed) | **200, 0 positions** |
+| Clock skew (from `Date` header) | ≈ −0.7 s (second-precision header; within tolerance) |
+
+This resolves the documented permission ambiguity: the read-only key **can** read wallet
+balances and positions. Live ordering remains blocked by permission, `DELTA_LIVE_TRADING_ENABLED=false`
+and the arming step.
+
+### Built in this pre-check
+
+- `src/delta/proxy.js` — undici `ProxyAgent` for all Delta traffic.
+- `src/delta/rest.js` — purpose-built signed client: HMAC-SHA256 over
+  `method + timestamp + path + query + body`, exact-body signing, GET-only retries,
+  clock-skew capture, mapped `DeltaApiError`.
+- `scripts/verify-delta.js` — read-only connectivity probe; never prints secrets.
+- Unit test with an independent openssl vector for the signature concatenation order.
+
+Full M2 remains: public/private WebSocket, rate-limit accounting, clock-skew enforcement,
+and the 50-operation API Explorer.
+

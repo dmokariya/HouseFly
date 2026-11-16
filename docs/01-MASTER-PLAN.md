@@ -84,7 +84,9 @@ The full decision record is in [08-OPEN-QUESTIONS-AUTOMATION.md](08-OPEN-QUESTIO
   paper wallet mirrors USD perps margin, INR spot cash and coin quantities.
 - API-key permission text is **inconsistent**: one section says Orders/Positions/Wallets
   require Trading permission; the MCP section says account read needs only Read permission.
-  This must be verified with the user's key. It does not block paper trading.
+  **Resolved 2026-11-16:** the supplied read-only key successfully reads
+  `/v2/wallet/balances` and `/v2/positions/margined` through the proxy. It still cannot
+  place orders, which matches the live gate.
 - The user confirmed an **HTTP proxy** is required for trueIP; credentials live only in
   `.env` and are never logged or displayed.
 - Spot order sizing needs verification: `min_order_size` is `1e-06` while the documented

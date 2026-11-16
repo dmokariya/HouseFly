@@ -12,9 +12,12 @@
     "test": "node --test test/unit/*.test.js test/integration/*.test.js",
     "test:unit": "node --test test/unit/*.test.js",
     "test:integration": "node --test test/integration/*.test.js",
-    "approve-risk": "node scripts/approve-risk-limits.js"
+    "approve-risk": "node scripts/approve-risk-limits.js",
+    "verify-delta": "node scripts/verify-delta.js"
   },
   "dependencies": {
-    "better-sqlite3": "^12.4.1"
+    "better-sqlite3": "^12.4.1",
+    "https-proxy-agent": "^9.1.0",
+    "undici": "^8.12.4"
   }
 }
