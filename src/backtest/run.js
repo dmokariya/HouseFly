@@ -101,6 +101,11 @@ function buildReport({ options, symbols, cells, trades, summary, folds }) {
   lines.push('');
   lines.push(`- Days: ${options.days}`);
   lines.push(`- Symbols: ${symbols.length} (${symbols.join(', ')})`);
+  if (summary.fundingMissing?.length) {
+    lines.push(
+      `- Skipped for missing funding history: ${summary.fundingMissing.join(', ')}`,
+    );
+  }
   lines.push(`- Strategies: ${options.strategies?.length || STRATEGIES.length}`);
   lines.push(`- Trades: ${trades.length}`);
   lines.push(`- Cells: ${cells.length}; live-eligible: ${cells.filter((cell) => !cell.gated).length}`);
