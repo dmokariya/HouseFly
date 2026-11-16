@@ -608,3 +608,19 @@ backup record is invisible.
 
 **Verification:** 115/115 tests pass; placeholder audit clean; UI checked for Strategies,
 Edge, Settings, Logs, Trades, Wallet and market metadata.
+
+---
+
+## PowerStation alignment — launchd crash recovery (2026-11-16)
+
+The M11 follow-up above chose `KeepAlive=false` so a crashed process stayed stopped. That
+made HouseFly the only app on the PowerStation board without crash recovery, so the agent
+now uses `RunAtLoad=false` **and `KeepAlive=true`**, matching every other server agent.
+
+- PowerStation is still the only on/off supervisor: `bootstrap` starts the job and
+  `bootout` stops it, and an unloaded job never restarts.
+- launchd now restarts the process only if it crashes while loaded.
+- Verified: `kill -9` → launchd restarted it (`runs = 2`, new PID) → port 5001 healthy and
+  HTTP 200. PowerStation still reported the app `on` with its agent loaded.
+- The earlier "kill -9 stays stopped" result above records the behaviour at that time; it
+  is superseded by this change.
