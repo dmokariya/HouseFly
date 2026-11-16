@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "sha256": "05e1c36b47a9a57c7bea644ae57cdc20a08869191786efb9d47885c7f0503a16",
+  "file": "risk-limits.json",
+  "approved_at": "2026-11-16T00:00:00.000Z",
+  "approved_by": "dinesh",
+  "reason": "Aggressive profile explicitly accepted (Q4/Q4a). Capital-preservation conflict recorded in docs/08.",
+  "profile": "aggressive"
+}

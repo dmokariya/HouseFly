@@ -1,0 +1,27 @@
+{
+  "name": "HouseFly",
+  "version": "0.1.0",
+  "host": "127.0.0.1",
+  "port": 5001,
+  "region": "india",
+  "timezone": "Asia/Kolkata",
+  "dataDir": "data",
+  "logDir": "data/logs",
+  "boot": {
+    "powerOffByDefault": true,
+    "autotraderOffByDefault": true,
+    "paperModeByDefault": true
+  },
+  "scheduler": {
+    "healthSampleMs": 30000,
+    "retentionPruneMs": 3600000
+  },
+  "retention": {
+    "healthDays": 30,
+    "eventsDays": 90,
+    "logDays": 90
+  },
+  "ui": {
+    "refreshMs": 5000
+  }
+}

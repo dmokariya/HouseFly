@@ -1,0 +1,130 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from './config.js';
+import { createLogger } from './logger.js';
+import { openDatabase, databaseIntegrity } from './db/index.js';
+import { migrate } from './db/migrate.js';
+import { createAppStateRepository } from './db/repositories/app-state.js';
+import { createAuditRepository } from './db/repositories/audit.js';
+import { createHealthRepository } from './db/repositories/health.js';
+import { createPositionsRepository } from './db/repositories/positions.js';
+import { createScheduler } from './engine/scheduler.js';
+import { createPowerEngine } from './engine/power.js';
+import { createHealthMonitor } from './engine/health.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function readVersion(rootDir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')).version;
+  } catch {
+    return '0.0.0';
+  }
+}
+
+/**
+ * Startup sequence (documented in docs/01 §4.2):
+ * config → logger → data dirs → DB open → migrations → integrity → risk hash →
+ * repositories → scheduler (stopped) → power OFF → ready for HTTP.
+ */
+export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
+  const startedAt = Date.now();
+  const config = loadConfig({ rootDir, env });
+  const logger = createLogger({
+    dir: config.paths.logDir,
+    level: config.logLevel,
+    retentionDays: config.app.retention.logDays,
+    toConsole: env.NODE_ENV !== 'test',
+  });
+
+  fs.mkdirSync(config.paths.dataDir, { recursive: true });
+  fs.mkdirSync(config.paths.reportsDir, { recursive: true });
+
+  const db = openDatabase(config.paths.dbFile);
+  const migrationResult = migrate(db, config.paths.migrationsDir, logger);
+  const integrityOk = databaseIntegrity(db);
+
+  const repos = {
+    appState: createAppStateRepository(db),
+    audit: createAuditRepository(db),
+    health: createHealthRepository(db),
+    positions: createPositionsRepository(db),
+  };
+
+  if (!config.riskStatus.ok) {
+    repos.audit.append({
+      actor: 'system',
+      action: 'risk_hash_mismatch',
+      subject: 'config/risk-limits.json',
+      detail: {
+        expected: config.riskStatus.expectedHash,
+        actual: config.riskStatus.actualHash,
+        error: config.riskStatus.error,
+      },
+    });
+    logger.error('risk-limit hash mismatch — SAFE MODE', {
+      expected: config.riskStatus.expectedHash,
+      actual: config.riskStatus.actualHash,
+    });
+  }
+  if (!integrityOk) {
+    repos.audit.append({ actor: 'system', action: 'db_integrity_failed', subject: config.paths.dbFile });
+    logger.error('database integrity check failed — SAFE MODE');
+  }
+
+  const safeMode = !config.riskStatus.ok || !integrityOk;
+  const scheduler = createScheduler({ logger });
+  const power = createPowerEngine({
+    appState: repos.appState,
+    audit: repos.audit,
+    positions: repos.positions,
+    scheduler,
+    logger,
+    safeMode,
+  });
+  const healthMonitor = createHealthMonitor({
+    db,
+    config,
+    repos,
+    getState: () => power.snapshot(),
+    logger,
+  });
+
+  scheduler.register('health', config.app.scheduler.healthSampleMs, () =>
+    healthMonitor.sample('scheduled'),
+  );
+  scheduler.register('retention', config.app.scheduler.retentionPruneMs, () => {
+    const cutoff = Date.now() - config.app.retention.eventsDays * 86_400_000;
+    const changes = db.prepare('DELETE FROM events WHERE ts < ?').run(cutoff).changes;
+    return { prunedEvents: changes };
+  });
+
+  power.boot();
+
+  logger.info('HouseFly ready', {
+    version: readVersion(rootDir),
+    host: config.app.host,
+    port: config.app.port,
+    migrationsApplied: migrationResult.applied.length,
+    migrationsSkipped: migrationResult.skipped.length,
+    safeMode,
+    riskHashOk: config.riskStatus.ok,
+  });
+
+  return {
+    config,
+    logger,
+    db,
+    repos,
+    scheduler,
+    power,
+    healthMonitor,
+    safeMode,
+    integrityOk,
+    migrationResult,
+    startedAt,
+    version: readVersion(rootDir),
+    rootDir,
+  };
+}

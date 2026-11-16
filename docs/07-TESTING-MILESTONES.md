@@ -1,0 +1,389 @@
+# 07 — Testing, Milestones, Acceptance and Feature Register
+
+**Status:** PLAN ONLY. Nothing in this document has been executed.
+
+---
+
+## 1. Test philosophy
+
+- Tests use **fixtures** for deterministic unit/integration cases. Fixtures are clearly
+  labelled and never appear in production features.
+- Integration tests may call **public, read-only** Delta endpoints to verify contracts.
+- No test places a live order. Live-order lifecycle tests use a mock exchange that
+  implements the documented states/errors; the real live path is tested only with a
+  trading-enabled key and explicit user approval, at minimum size.
+- A feature is not “complete” because its UI exists. Completion requires the tests below
+  and a manual verification note in the feature register.
+
+---
+
+## 2. Test layers
+
+### 2.1 Unit tests (`node:test`)
+
+| Area | Cases |
+|------|-------|
+| Signature | Known HMAC vector from Delta docs; query-string ordering; body bytes; timestamp freshness; secret redaction |
+| Decimal math | Tick rounding, contract sizing, fees, funding, P&L, ROI, liquidation buffer; no float drift |
+| Indicators | EMA/ATR/ADX/RSI/BB/Keltner/Donchian/VWAP against hand-computed fixtures; warm-up gaps |
+| Regimes | Each of 5 states at boundaries; confidence monotonicity; priority rules; no lookahead |
+| Edge Score | Worked example = 52.3; zero/negative edge; small N; zero losses; DD=limit; gate failures |
+| Promotion | 2 evaluations do not promote; 3 do; one trade cannot; demotion hysteresis; rank ties |
+| Allocation | Sum ≤ cap; per-strategy/instrument caps; zero eligible → idle; correlation cluster |
+| Risk | Every pre-trade check independently; daily loss; drawdown; leverage; concurrency; spread/funding |
+| Costs | Fee/funding/spread/slippage math; partial fills; liquidation; stress multipliers; spot 0.1% fee and zero-buy-commission; TDS shown but not deducted |
+| Order state machine | Every transition; illegal transitions rejected; idempotency key uniqueness |
+| Paper broker | Perps fill at bid/ask, latency, partial fills, wallet ledger, insufficient margin; spot fractional fill, INR/coin ledger, long-only rejection |
+| Multi-asset wallet | USD/INR/coin balances, deposit/withdraw, no cross-wallet borrowing, combined equity only with FX |
+| Proxy | HTTP CONNECT for REST, WS upgrade through proxy, egress IP mismatch, proxy down |
+| Funding history | `FUNDING:` candles, percent unit conversion, stress, timestamp alignment |
+| Break | Cannot enter until every position has an action; each action's effect; Manual is close-only; exit failure |
+| Time | IST day boundary, UTC funding boundary, duration calculation, DST-free IST |
+| Redaction | Key/secret never appears in logs, errors, API responses to browser |
+
+### 2.2 Integration tests
+
+- SQLite migrations from empty → current → idempotent re-run; foreign keys; WAL.
+- Repositories: insert/query/update trades, orders, fills, edges, audit.
+- Delta REST client against a local mock server: 200, 400, 401, 403, 404, 429, 500,
+  timeout, malformed JSON, `success:false`, signature expired, IP whitelist error.
+- Rate limiter: weights, 80% cap, reset handling, emergency reservation.
+- Public WS against a mock: subscribe, snapshot, update, error, disconnect, reconnect,
+  heartbeat, 150-connection guard.
+- Private WS: key-auth success/failure, order/position/fill events, reconnect fallback.
+- Candle backfill: 4,000-row pagination, ascending sort, duplicate dedupe, gap recording;
+  `FUNDING:`/`MARK:`/`OI:` symbol prefixes.
+- Universe: filters and reasons, xStock exclusion, perps + 4 spot pairs, long-only spot.
+- API Explorer: all 50 operations present; GET fetch/display; mutating endpoints have no
+  execute path; auth error display.
+- Proxy: REST through `undici` ProxyAgent; WS through `https-proxy-agent`; egress IP check.
+- Spot order sizing: fractional base quantity, min/max size, precision; live sizing marked
+  VERIFY until a trading key exists.
+- Notifications: in-app persistence, macOS command construction (mock), webhook retry,
+  dedupe, critical repeat.
+- Backup: snapshot, integrity, manifest hash, retention, restore to temp DB.
+- Risk hash: approved vs tampered file → SAFE MODE.
+
+### 2.3 Contract tests (public, read-only)
+
+Run manually or in a gated CI-like script:
+
+- `GET /v2/products`, `/v2/tickers`, `/v2/history/candles` return `success:true` and the
+  expected fields.
+- Candle cap and ordering.
+- WS public subscription and message shape.
+- No authenticated calls unless a key is present; if present, only GETs.
+
+These tests verify the API has not drifted; failures create a planning/blocker alert, not
+a silent workaround.
+
+### 2.4 End-to-end UI tests (Playwright, system Chrome, dev only)
+
+- Dashboard loads with Power OFF; no WS/timers (verify via network/CPU instrumentation
+  endpoint).
+- Power ON → status changes, data appears; Power OFF → workers stop, dashboard remains.
+- AutoTrader Start/Stop changes only the entry loop.
+- Paper trade lifecycle: signal → order → fill → position → MFE/MAE → close → history →
+  edge update, for both perps and spot.
+- Multi-asset wallet: USD perps, INR spot, coin holdings; deposit/withdraw; TDS warning;
+  combined equity only with FX.
+- Break modal: cannot enter until all positions have actions; Exit/Continue/Manual
+  (close-only); each action works; exit failure stays pending.
+- Refresh button; date filters; trade drawer; CSV export.
+- Strategies/Regimes tab, Edge Scorecard, Paper Wallet deposit/withdraw, API Explorer GET,
+  Logs filters, Settings risk editor (typed confirmation), notifications.
+- No console errors; no layout overflow at 1280px and 390px widths.
+
+### 2.5 Recovery and chaos tests
+
+| Scenario | Expected |
+|----------|----------|
+| Kill server with open paper positions | Restart restores positions; no duplicate orders; break/power state persisted |
+| Kill server with open live orders (mock) | Reconciliation adopts/ marks unknown; entries blocked until clean |
+| Public WS drop | Stale data → no entries; reconnect; resume after fresh |
+| Private WS drop | REST fallback; reconcile; no entries until clean |
+| trueIP proxy down | No new entries; alert; dashboard up; reconcile after recovery |
+| Spot fractional size rejected | Block live spot for that pair; paper continues; alert |
+| REST 500/429 | Backoff; circuit; halt entries; protective orders intact |
+| Partial fill | Filled qty protected; remainder handled; no over-position |
+| Protection order rejected | Reduce-only close; critical alert; instrument halted |
+| Duplicate submit | Unique client ID; second submit rejected; no duplicate position |
+| Clock skew >3s | Signed requests stop; alert; no live orders |
+| Daily loss breach | Entries halt; protective orders remain; no re-entry that day |
+| Max DD breach | Suspend; alert; flatten only if configured |
+| DB write failure | Trading stops; exchange stops remain; alert |
+| Disk full | Trading stops; alert; last backup preserved |
+| Backup failure | Critical notification; last good backup not deleted |
+| Tampered risk file | SAFE MODE; Power OFF; audit |
+| Google Drive unavailable | App still writes local backup; warns about sync (cannot verify Drive) |
+| PowerStation stop | Graceful shutdown; no new entries; DB flush |
+
+### 2.6 Performance/resource tests
+
+- Power OFF idle: no WS, no intervals, CPU <1%, RSS target <120 MB.
+- Power ON idle: CPU <4%, one public WS, timers at documented intervals.
+- 30 perps + 4 spot pairs × 1 year of 15m/1h + funding/mark/OI backfill within rate budget.
+- Dashboard first paint <2s local; tab switch <200ms with cached data.
+- Backtest worker does not block HTTP (measure event-loop lag <50ms).
+- 10,000 trades / 100,000 signals query <200ms with indices.
+- DB size and WAL growth within budget.
+
+### 2.7 Security tests
+
+- `.env` permissions; no secret in logs/browser/DB.
+- Bind only 127.0.0.1; no CORS; CSRF token; optional UI token.
+- Explorer cannot execute POST/PUT/DELETE.
+- Live mode refuses with read-only key/flag false.
+- Risk limits cannot be written by learning modules (static import test + runtime guard).
+- Backup/GitHub exclude `.env` and data.
+
+---
+
+## 3. Milestones and exit criteria
+
+### M0 — Plan approval
+
+- Deliverables: this package.
+- Exit: user approves architecture, defaults and open questions.
+
+### M1 — Foundation
+
+- Repo, package.json, config loader, logger, SQLite migrations, HTTP server, static shell,
+  logo/favicon, launchd plist, PowerStation entry.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+server + dashboard verified on 5001, Power ON/OFF verified through the UI, PowerStation
+start/stop verified, 21/21 automated tests passing, audit hash chain verified, SAFE MODE
+verified with a tampered risk file.
+
+- Tests: starts on 5001, binds 127.0.0.1, migrations idempotent, Power OFF has no timers,
+  risk hash verification, secret redaction.
+- Exit: dashboard loads; status bar shows real process/DB health; PowerStation can start/stop.
+
+### M2 — Delta connectivity and API Explorer
+
+- Signed REST client, rate limiter, retries, error mapping, clock skew, public WS, endpoint
+  inventory, Explorer GET display, region/proxy/egress checks.
+- Tests: signature vector, 429/500/timeout, WS reconnect, all 50 operations listed, GET
+  responses real, mutations non-executable, **permission probe** (invalid-order probe
+  distinguishes `unauthorized_api_access` from a validation error and never creates an
+  order), proxy REST/WS egress.
+- Exit: public data and API Explorer verified against live Delta; no key leakage.
+
+### M3 — Market data, perps + spot universe, regimes
+
+- Products/tickers/candles sync, dynamic universe (perps + 4 spot pairs), indicators,
+  5-regime classifier, `FUNDING:`/`MARK:`/`OI:` history.
+- Tests: candle pagination, history prefixes, no lookahead, regime boundaries, universe
+  reasons, xStock exclusion, spot long-only, stale data handling, **funding-unit
+  cross-check (FUNDING candle vs ticker `funding_rate` vs `annualized_funding`) — hard
+  blocker before any cost model uses funding**, `oi × mark ≈ oi_value` sanity check.
+- Exit: Market tab shows live data, spot/perp split and regime history; universe updates
+  with reasons; funding unit documented and regression-tested, or funding-dependent cells
+  remain unscored.
+
+### M4 — Strategy framework and 15 strategies
+
+- Common interface, registry, 15 implementations, parameter schemas, shadow evaluation,
+  decision logging.
+- Tests: deterministic outputs on fixtures, no future data, regime applicability, conflict
+  rules, no-trade reasons.
+- Exit: all 15 evaluate in shadow; Strategies tab shows signals and reasons.
+
+### M5 — Backtest, walk-forward, optimization, diagnostics
+
+- Event-driven engine, cost model, liquidation, WF windows, optimizer, reports, worker;
+  perps + spot; `FUNDING:`/`MARK:`/`OI:` history; 1-year 15m/1h dataset.
+- Tests: toy strategy P&L, fee/funding math, partial fills, stop-first, liquidation, purge/
+  embargo, OOS isolation, reproducibility, multiple-testing penalty, report sections,
+  spot fee/TDS warning, funding unit conversion.
+- Exit: a full validation run for all 15 strategies on perps + spot with stored reports;
+  at least one cell qualifies for paper or the report explains why none do.
+
+### M6 — Paper broker, multi-asset wallet, positions, Break/Power
+
+- Paper broker for perps and spot, multi-asset wallet, order lifecycle, MFE/MAE, position
+  manager, Break modal, Power state machine.
+- Tests: E2E paper trade on both markets, restart recovery, no duplicates, Break
+  dispositions, close-only Manual, no entries in Break, multi-asset deposit/withdraw,
+  duration, TDS warning.
+- Exit: a complete paper trade cycle and Break flow verified in the UI for both markets.
+
+### M7 — Edge Score, promotion, allocation, idle regime
+
+- Metrics, score, rank, states, allocation, idle activation/exit, audit.
+- Tests: worked example, single-trade immunity, hysteresis, caps, idle, reasons.
+- Exit: Edge Scorecard displays all cells; promotion/demotion history is auditable.
+
+### M8 — Risk engine and gated live execution
+
+- Hard limits, pre-trade checks, live broker, brackets/protection, reconciliation, kill
+  switch, live arming.
+- Tests: every failure matrix row, mock exchange lifecycle, startup reconciliation, risk
+  breach (halt, no auto-flatten), tamper, proxy failure, aggressive 10%/30% limits,
+  read-only-key refusal, spot live sizing block.
+- Exit: paper remains default; live path verified only with mock; real live requires user
+  approval and a trading key.
+
+### M9 — Complete dashboard and notifications
+
+- All nine tabs, charts, filters, drawers, status bar, notification centre, SSE, refresh.
+- Tests: E2E UI, no placeholders, every feature mapped, responsive, notifications.
+- Exit: every tab has verified working functionality; feature register updated.
+
+### M10 — Backups, restore, operations
+
+- Snapshot/integrity/retention/manifest, GitHub code backup, macOS/webhook notifications,
+  setup/recovery docs, restore drill.
+- Tests: backup/restore to temp DB, failure alert, retention, no secrets in backup.
+- Exit: restore drill passes; backup path verified in tradingbackups.
+
+### M11 — Full acceptance
+
+- Full paper trading day, crash/restart, network loss, risk breach, Break, Power OFF/ON,
+  backup restore, notification delivery, API Explorer, date filters, exports.
+- Exit: acceptance checklist below signed; final delivery package complete.
+
+---
+
+## 4. Acceptance checklist
+
+- [ ] App starts via PowerStation at `http://127.0.0.1:5001`; stop removes all processes.
+- [ ] Power OFF leaves dashboard usable and starts no timers/WS/workers.
+- [ ] Power ON starts data/strategy processes; AutoTrader only controls new entries.
+- [ ] Break blocks new entries and requires an action for every open position.
+- [ ] Continue Managing keeps SL/TP/exit rules active; Exit Now verifies close; Manual is
+      close-only and clearly labelled.
+- [ ] Paper mode fully functional with a read-only key; live mode refused by default.
+- [ ] Live arming requires flag + trading key + typed confirmation; live spot is blocked
+      until fractional sizing is verified.
+- [ ] All 15 strategies evaluate; every decision has a regime, confidence and reason.
+- [ ] Perps and spot are both supported; spot is long-only and labelled.
+- [ ] Multi-asset paper wallet tracks USD perps, INR spot and coin balances; no hidden FX.
+- [ ] Aggressive hard limits are enforced (10% daily, 30% max DD, 2% risk/trade, 10x);
+      breaches halt and suspend but never auto-flatten.
+- [ ] Edge Score uses net P&L, win rate, PF, avg win/loss, expectancy, DD, consistency, N.
+- [ ] Single trade cannot promote/demote; 3 consecutive evaluations required.
+- [ ] Edge cells are keyed by strategy × regime × market type; perp and spot never share
+      a score, gate result or allocation.
+- [ ] Allocation respects all caps; idle regime activates per wallet when no cell qualifies.
+- [ ] Backtest includes fees, funding, spread, slippage, delay, partial fills, leverage,
+      liquidation; OOS and walk-forward separated; diagnostics stored; FUNDING/MARK/OI
+      history used; TDS warning shown.
+- [ ] No strategy is live without the minimum evidence gates.
+- [ ] Order lifecycle handles ack/reject/partial/cancel/timeout/unknown; reconciliation
+      prevents duplicates; restart recovery verified.
+- [ ] Risk limits are hard, hash-verified, and cannot be changed by the engine.
+- [ ] Dashboard has all nine tabs; every feature is visible; no hidden functionality.
+- [ ] Running/closed tables show market type, MFE/MAE, ROI, invested, duration, fees,
+      funding (perps), TDS warning (spot), net P&L.
+- [ ] Edge Scorecard shows trades/wins/losses/win%/PF/expectancy/DD etc., with perp/spot filter.
+- [ ] Paper wallet deposit/withdraw works for each asset and is labelled simulation.
+- [ ] API Explorer lists all 50 operations; GETs fetch/display; mutations display only;
+      FUNDING/MARK/OI history variants are available.
+- [ ] trueIP proxy is used for REST/WS; egress IP is shown; failure halts entries.
+- [ ] Logs/errors/health/status bar are live and accurate.
+- [ ] Notifications deliver for all required events; failures are recorded.
+- [ ] Date filters and duration work for current and past orders.
+- [ ] Backups run, verify, retain, and restore; code is on the private GitHub repo.
+- [ ] No placeholder data, mock production feature, or unapproved simplification.
+- [ ] Feature register has no “Planned”/“Implemented” item left unverified without a
+      documented Blocked reason.
+
+---
+
+## 5. Feature completion register rules
+
+Statuses:
+
+- **Planned** — designed, not built.
+- **Implemented** — code exists, not proven.
+- **Tested** — automated tests pass.
+- **Verified working** — tested + manually exercised end-to-end.
+- **Blocked** — exact technical/credential reason documented; alternative proposed.
+
+Rules:
+
+- A UI-only feature is at most **Implemented**.
+- A feature that depends on a permission/key not yet provided is **Blocked** with the exact
+  error and what is needed.
+- A feature cannot move to **Verified** without an entry in the test log (date, command,
+  result, evidence path).
+- No feature is deleted from the register; it is marked Blocked or Retired with a reason.
+- The register is updated at the end of every milestone, not at the end of the project.
+
+---
+
+## 6. Initial feature register
+
+All rows start **Planned**. This is the baseline the implementation will update.
+
+| ID | Feature | Module | UI | Status | Notes |
+|----|---------|--------|----|--------|-------|
+| F01 | Local server on 5001, 127.0.0.1 only | server | shell | Verified | M1 |
+| F02 | PowerStation launchd integration | launchd/scripts | Settings | Verified | M1: start/stop tested |
+| F03 | In-app Power ON/OFF with no timers when off | engine/power | header | Verified | M1 |
+| F04 | AutoTrader start/stop | engine/autotrader | header | Planned | |
+| F05 | Paper/Live toggle + live arming | execution | header/Settings | Planned | Read-only key safe |
+| F06 | Take Break + dispositions | engine/break | modal | Planned | |
+| F07 | Emergency stop | risk/kill-switch | header | Planned | |
+| F08 | Delta REST signed client | delta/rest | — | Planned | |
+| F09 | Rate limiter/429/retry/circuit | delta/rest | health | Planned | |
+| F10 | Clock skew check | delta/clock | health | Planned | |
+| F11 | Public WS + reconnect | delta/ws-public | health | Planned | |
+| F12 | Private WS + fallback | delta/ws-private | health | Planned | |
+| F13 | Full 50-operation API inventory | delta/endpoints | Explorer | Planned | |
+| F14 | API Explorer GET fetch/display | api/explorer | Explorer | Planned | |
+| F15 | Mutating endpoint display-only | api/explorer | Explorer | Planned | Safety rule |
+| F16 | Products/tickers/candles sync | market | Market | Planned | |
+| F17 | Dynamic universe | market/universe | Market | Planned | crypto only |
+| F18 | Indicators | market/indicators | — | Planned | |
+| F19 | 5-regime classifier + confidence | engine/regime | Strategies | Planned | |
+| F20 | 15 strategy implementations | strategies | Strategies | Planned | |
+| F21 | Signal/decision log incl. no-trade | engine/decision | Strategies | Planned | |
+| F22 | Backtest engine + cost model | backtest | Backtest report | Planned | |
+| F23 | Walk-forward + OOS | backtest/walkforward | Backtest report | Planned | |
+| F24 | Optimizer + overfitting penalties | backtest/optimizer | Backtest report | Planned | |
+| F25 | Diagnostics report | backtest/diagnostics | Reports | Planned | |
+| F26 | Strategy version preservation | learning/versions | Strategies | Planned | |
+| F27 | Paper broker + wallet | execution/paper | Wallet/Trades | Planned | |
+| F28 | Paper deposit/withdraw | paper wallet | Wallet | Planned | |
+| F29 | Order lifecycle + idempotency | execution/order-manager | Trades drawer | Planned | |
+| F30 | Protective brackets/stops | execution/protective | Trades drawer | Planned | |
+| F31 | Reconciliation + restart recovery | execution/reconciler | Health | Planned | |
+| F32 | Live broker gate | execution/live | Settings | Planned | |
+| F33 | Risk-limit file + hash/SAFE MODE | risk/limits | Settings | Implemented | M1 hash+SAFE MODE; enforcement M8 |
+| F34 | Pre-trade checks + sizing | risk | Trades drawer | Planned | |
+| F35 | Daily loss/drawdown enforcement | risk | Overview | Planned | |
+| F36 | Edge Score formula | learning/edge | Edge | Planned | per strategy×regime×market_type cell |
+| F37 | Promotion/demotion/rank | learning/ranker | Edge/Strategies | Planned | |
+| F38 | Capital allocation | learning/allocator | Edge | Planned | |
+| F39 | Idle Capital Regime | learning/idle | Overview/Edge | Planned | |
+| F40 | MFE/MAE/ROI/invested/duration | learning/journal | Trades | Planned | |
+| F41 | Overview cards/charts | web | Overview | Planned | |
+| F42 | Running Trades table/drawer | web | Running | Planned | |
+| F43 | Trade History filters/export | web | History | Planned | |
+| F44 | Strategies & Regimes tab | web | Strategies | Planned | |
+| F45 | Edge Scorecard tab | web | Edge | Planned | |
+| F46 | Paper Wallet tab | web | Wallet | Planned | |
+| F47 | Market & API Explorer tab | web | Market/API | Planned | |
+| F48 | Logs & System Health tab | web | Logs | Planned | |
+| F49 | Settings & Risk tab | web | Settings | Planned | |
+| F50 | Status bar + refresh | web | global | Verified | M1 |
+| F51 | Notifications (in-app/macOS/webhook) | notify | global | Planned | |
+| F52 | Structured logs + error reporting | logger | Logs | Verified | M1 redaction/rotation |
+| F53 | DB schema/retention/vacuum | db | Health | Implemented | M1 foundation tables; trading tables per milestone |
+| F54 | SQLite backups + manifest + retention | backup | Settings | Planned | |
+| F55 | GitHub code backup | backup/github | Settings | Planned | |
+| F56 | Restore drill | scripts/backup | Settings | Planned | |
+| F57 | Logo/favicon/apple icon | web/assets | global | Verified | M1 |
+| F58 | Setup/ops/recovery docs | docs | — | Planned | |
+| F59 | E2E acceptance suite | test | — | Planned | |
+| F60 | No placeholder/mock production audit | all | — | Planned | |
+| F61 | Spot trading (long-only, INR) | execution/market | Market/Trades | Planned | 4 pairs |
+| F62 | Multi-asset paper wallet | execution/paper | Wallet | Planned | USD/INR/coins |
+| F63 | trueIP HTTP proxy for REST/WS | delta/proxy | Health/Settings | Planned | secret only in .env |
+| F64 | FUNDING/MARK/OI history | market/candles | Market/Reports | Planned | official MCP-documented |
+| F65 | Spot TDS warning (not modelled) | web/reports | Wallet/Diagnostics | Planned | user decision |
+| F66 | Aggressive risk profile + no auto-flatten | risk | Settings/Overview | Planned | approved, conflict recorded |

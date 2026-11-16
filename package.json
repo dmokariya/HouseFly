@@ -1,0 +1,20 @@
+{
+  "name": "housefly",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HOUSEFLY — local Delta Exchange India trading application (paper-first)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/unit/*.test.js test/integration/*.test.js",
+    "test:unit": "node --test test/unit/*.test.js",
+    "test:integration": "node --test test/integration/*.test.js",
+    "approve-risk": "node scripts/approve-risk-limits.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1"
+  }
+}

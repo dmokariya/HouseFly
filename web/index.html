@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>HOUSEFLY — Delta India trading</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/assets/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <img src="/assets/logo.svg" alt="" width="44" height="44" />
+        <div>
+          <h1>HOUSEFLY</h1>
+          <p>Delta Exchange India · local · paper-first</p>
+        </div>
+      </div>
+      <div class="controls">
+        <span id="modeBadge" class="badge badge-paper">PAPER</span>
+        <span id="clock" class="clock" aria-label="Indian Standard Time">--:--:-- IST</span>
+        <button id="refreshBtn" class="btn" type="button">Refresh</button>
+        <button id="powerBtn" class="btn power" type="button" disabled>…</button>
+      </div>
+    </header>
+
+    <div id="banner" class="banner hidden" role="alert"></div>
+
+    <main class="layout">
+      <section class="grid" aria-label="System overview">
+        <article class="card">
+          <h2>Power &amp; engine</h2>
+          <dl>
+            <div><dt>Power</dt><dd id="powerState">—</dd></div>
+            <div><dt>AutoTrader</dt><dd id="autoTraderState">—</dd></div>
+            <div><dt>Scheduler</dt><dd id="schedulerState">—</dd></div>
+            <div><dt>Background tasks</dt><dd id="taskCount">—</dd></div>
+            <div><dt>Uptime</dt><dd id="uptime">—</dd></div>
+          </dl>
+          <p class="hint" id="powerHint">—</p>
+        </article>
+
+        <article class="card">
+          <h2>Risk limits <span class="tag">hash-verified</span></h2>
+          <dl>
+            <div><dt>Profile</dt><dd id="riskProfile">—</dd></div>
+            <div><dt>Daily loss cap</dt><dd id="riskDaily">—</dd></div>
+            <div><dt>Max drawdown</dt><dd id="riskDrawdown">—</dd></div>
+            <div><dt>Risk / trade</dt><dd id="riskPerTrade">—</dd></div>
+            <div><dt>Max leverage</dt><dd id="riskLeverage">—</dd></div>
+            <div><dt>Concurrent positions</dt><dd id="riskPositions">—</dd></div>
+          </dl>
+          <p class="hint" id="riskHash">—</p>
+        </article>
+
+        <article class="card">
+          <h2>Database</h2>
+          <dl>
+            <div><dt>File</dt><dd id="dbPath" class="mono small">—</dd></div>
+            <div><dt>Size</dt><dd id="dbSize">—</dd></div>
+            <div><dt>Journal</dt><dd id="dbJournal">—</dd></div>
+            <div><dt>Migrations</dt><dd id="dbMigrations">—</dd></div>
+            <div><dt>Health samples</dt><dd id="dbHealth">—</dd></div>
+            <div><dt>Audit rows</dt><dd id="dbAudit">—</dd></div>
+          </dl>
+        </article>
+
+        <article class="card">
+          <h2>Connection <span class="tag">M2</span></h2>
+          <dl>
+            <div><dt>API key</dt><dd id="envKey">—</dd></div>
+            <div><dt>trueIP proxy</dt><dd id="envProxy">—</dd></div>
+            <div><dt>Live trading flag</dt><dd id="envLive">—</dd></div>
+            <div><dt>Expected egress IP</dt><dd id="envIp">—</dd></div>
+            <div><dt>Server</dt><dd id="srvBind" class="mono small">—</dd></div>
+            <div><dt>Node</dt><dd id="srvNode" class="mono small">—</dd></div>
+          </dl>
+          <p class="hint">Delta REST/WebSocket connectivity is implemented in phase M2. No secret values are ever sent to this page.</p>
+        </article>
+
+        <article class="card wide">
+          <h2>Foundation checks</h2>
+          <ul id="checks" class="checks"></ul>
+        </article>
+
+        <article class="card wide">
+          <h2>Audit log <span class="tag">hash-chained</span></h2>
+          <ol id="audit" class="audit"></ol>
+        </article>
+      </section>
+    </main>
+
+    <footer class="statusbar" aria-label="Status bar">
+      <span id="sbApi">API ●</span>
+      <span id="sbDb">DB —</span>
+      <span id="sbEngine">Engine —</span>
+      <span id="sbMode">Mode PAPER</span>
+      <span id="sbRisk">Risk —</span>
+      <span id="sbHealth">Health —</span>
+      <span id="sbVersion">v—</span>
+    </footer>
+
+    <dialog id="ackDialog">
+      <form method="dialog">
+        <h2>Positions are open</h2>
+        <p class="dialog-copy">
+          Power OFF stops all local management. Exchange-side protective orders remain, but
+          HouseFly will no longer trail, exit or reconcile positions.
+        </p>
+        <p class="dialog-copy">Type <strong>ACKNOWLEDGE</strong> to confirm you accept this.</p>
+        <input id="ackInput" type="text" autocomplete="off" spellcheck="false" />
+        <div class="dialog-actions">
+          <button class="btn" value="cancel" type="submit">Cancel</button>
+          <button id="ackConfirm" class="btn danger" value="confirm" type="submit" disabled>
+            Power OFF anyway
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

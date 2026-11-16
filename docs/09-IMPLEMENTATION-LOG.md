@@ -1,0 +1,59 @@
+# 09 — Implementation Log
+
+Running record of what was actually built, how it was verified, and any deviation from the
+plan. The feature register in [07-TESTING-MILESTONES.md](07-TESTING-MILESTONES.md) is
+updated at the same time.
+
+---
+
+## M1 — Foundation (2026-11-16)
+
+**Status:** complete. Dashboard-only; no exchange connection, no strategies, no orders.
+
+### Built
+
+| Area | Files | What it does |
+|------|-------|--------------|
+| Server | `src/server.js`, `src/api/routes.js`, `src/api/static.js` | HTTP on `127.0.0.1:5001`, loopback/Host/Origin guards, CSP, static assets, JSON API (`/api/status`, `/api/power`, `/api/refresh`, `/api/audit`, `/api/health`) |
+| Startup | `src/bootstrap.js` | config → logger → DB → migrations → integrity → risk hash → repositories → scheduler (stopped) → Power OFF |
+| Config | `src/config.js`, `config/app.json`, `config/risk-limits.json`, `config/risk-limits.approved.json` | validation, `.env` reader, sha256 approval check |
+| Power | `src/engine/power.js`, `src/engine/scheduler.js` | Power ON/OFF state machine; timers exist only while ON; Power OFF blocked with open positions unless typed acknowledgement; always boots OFF |
+| Health | `src/engine/health.js` | real samples: memory, DB size/counts, scheduler, power, risk hash, uptime |
+| DB | `src/db/*`, `src/db/migrations/001_init.sql` | better-sqlite3, WAL, numbered migrations with hashes, app_state/settings/audit/system_health/events/positions |
+| Audit | `src/db/repositories/audit.js` | append-only hash chain; `verifyChain()` |
+| Logs | `src/logger.js` | JSON lines, daily/20 MB rotation, 90-day retention, secret + URL-credential redaction |
+| UI | `web/*` | branded shell, real status cards, Power/Refresh, status bar, audit view, positions acknowledgement dialog, IST clock |
+| Ops | `launchd/com.housefly.server.plist`, `scripts/install-launchd.sh`, `scripts/approve-risk-limits.js` | launchd agent installed; PowerStation entry `housefly` on 5001; human-only risk approval |
+| Tests | `test/unit/*`, `test/integration/*` | 21 tests |
+
+### Verification evidence
+
+- `npm test` → **21 passed, 0 failed**.
+- Manual: dashboard renders live values; POWER ON starts the two scheduled tasks and records
+  a health sample; POWER OFF stops them; audit shows `power_on` / `power_off`.
+- PowerStation: `POST /api/apps/housefly/stop` → port free; `start` → dashboard reachable,
+  Power OFF after reboot, risk hash verified, audit history preserved.
+- SAFE MODE: appending one byte to `config/risk-limits.json` produces
+  `risk_hash_mismatch`, forces Power OFF and rejects Power ON with `SAFE_MODE` (`409`).
+- Restart: migrations stay at 1, no duplicate schema, Power never auto-resumes.
+- Headless screenshot captured at `/tmp/housefly-m1.png` for visual review.
+
+### Decisions taken during implementation
+
+- **Power always boots OFF**, even though `app_state` is persisted. This is stricter than a
+  literal reading of "restore app_state" and prevents a crash/restart from resuming
+  trading; the UI shows the boot policy as a passing check.
+- **Allocation means notional exposure** (≤90% of wallet equity), per the approved text;
+  the 10× leverage cap remains a per-position ceiling (see the clarification in the chat).
+- **`.env` is optional at M1.** Missing keys are reported as `not configured`; paper mode
+  needs only public data, which arrives in M2.
+- **PowerStation entry added** to `apps.json` (approved). PowerStation was restarted once
+  so it could load the new definition; other apps were untouched.
+- **`better-sqlite3`** installed cleanly (prebuilt, SQLite 3.53.2).
+
+### Known limits at M1
+
+- "Engine" status is the scheduler/heartbeat, not a trading engine yet.
+- Live wallet, market data, AutoTrader, Break and Paper/Live toggle are not implemented;
+  their buttons/controls do not exist rather than showing fake values.
+- API Explorer, notifications and backups arrive in later milestones.

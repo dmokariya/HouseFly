@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="HouseFly logo">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd87a"/>
+      <stop offset="0.55" stop-color="#f5b942"/>
+      <stop offset="1" stop-color="#d98a1f"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9fd8ff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#5f9fd0" stop-opacity="0.10"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="58" fill="#10141c" stroke="#2b3445" stroke-width="3"/>
+  <g stroke="#7fc4ef" stroke-opacity="0.65" stroke-width="3" fill="url(#wing)">
+    <ellipse cx="92" cy="108" rx="44" ry="24" transform="rotate(-24 92 108)"/>
+    <ellipse cx="164" cy="108" rx="44" ry="24" transform="rotate(24 164 108)"/>
+  </g>
+  <g stroke="#0e1117" stroke-width="3">
+    <line x1="118" y1="86" x2="106" y2="66"/>
+    <line x1="138" y1="86" x2="150" y2="66"/>
+    <circle cx="104" cy="63" r="4" fill="#f5b942"/>
+    <circle cx="152" cy="63" r="4" fill="#f5b942"/>
+    <ellipse cx="128" cy="146" rx="27" ry="46" fill="url(#body)"/>
+    <circle cx="128" cy="92" r="19" fill="url(#body)"/>
+  </g>
+  <g fill="#12161f" opacity="0.88">
+    <rect x="103" y="118" width="50" height="8" rx="4"/>
+    <rect x="105" y="140" width="46" height="8" rx="4"/>
+    <rect x="109" y="162" width="38" height="8" rx="4"/>
+  </g>
+  <g fill="#10141c">
+    <circle cx="120" cy="90" r="5.5"/>
+    <circle cx="136" cy="90" r="5.5"/>
+  </g>
+  <ellipse cx="118" cy="132" rx="7" ry="14" fill="#fff" opacity="0.18"/>
+</svg>
