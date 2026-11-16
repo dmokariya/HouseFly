@@ -123,6 +123,40 @@ export function createApiRouter(context) {
         });
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/strategies') {
+        const counts = repos.strategies.signalCounts();
+        return sendJson(res, 200, {
+          ok: true,
+          strategies: repos.strategies.listStrategies().map((strategy) => ({
+            ...strategy,
+            counts: counts.get(strategy.id) || { total: 0, accepted: 0, rejected: 0 },
+          })),
+          lastRun: repos.strategies.getSyncState('strategies:last_run'),
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/signals') {
+        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 100)));
+        return sendJson(res, 200, {
+          ok: true,
+          signals: repos.strategies.listSignals({
+            limit,
+            strategy: url.searchParams.get('strategy'),
+            symbol: url.searchParams.get('symbol'),
+          }),
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/decisions') {
+        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 100)));
+        return sendJson(res, 200, { ok: true, decisions: repos.strategies.listDecisions(limit) });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/strategies/run') {
+        const summary = context.runner.runNow();
+        return sendJson(res, 200, { ok: true, summary });
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/market/summary') {
         const universe = repos.market.latestUniverse();
         const productCounts = db

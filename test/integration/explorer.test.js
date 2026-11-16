@@ -116,3 +116,27 @@ test('market endpoints validate input and block network in tests', async (t) => 
   });
   assert.equal(backfill.res.status, 503);
 });
+
+test('strategy endpoints list 15 strategies and run an evaluation', async (t) => {
+  const root = makeTempRoot();
+  const { app, base } = await bootFrom(root);
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+
+  const list = await json(base, '/api/strategies');
+  assert.equal(list.res.status, 200);
+  assert.equal(list.body.strategies.length, 15);
+  assert.ok(list.body.strategies.every((strategy) => strategy.state === 'shadow'));
+  assert.ok(list.body.strategies.every((strategy) => Array.isArray(strategy.regimes)));
+
+  const signals = await json(base, '/api/signals');
+  assert.equal(signals.res.status, 200);
+  assert.deepEqual(signals.body.signals, []);
+
+  const run = await json(base, '/api/strategies/run', { method: 'POST', body: '{}' });
+  assert.equal(run.res.status, 200);
+  assert.equal(run.body.summary.evaluated, 0);
+  assert.equal(run.body.summary.errors, 0);
+});

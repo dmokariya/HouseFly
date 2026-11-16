@@ -23,6 +23,14 @@ const market = {
   pollTimer: null,
 };
 
+const strategies = {
+  loaded: false,
+  rows: [],
+  lastRun: null,
+  signals: [],
+  decisions: [],
+};
+
 const istClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
   hour: '2-digit',
@@ -358,15 +366,17 @@ function openAckDialog() {
 
 /* ---------- views ---------- */
 function switchView(name) {
-  const target = ['explorer', 'market'].includes(name) ? name : 'overview';
+  const target = ['explorer', 'market', 'strategies'].includes(name) ? name : 'overview';
   for (const button of document.querySelectorAll('.tab')) {
     button.classList.toggle('is-active', button.dataset.view === target);
   }
   $('view-overview').classList.toggle('hidden', target !== 'overview');
   $('view-market').classList.toggle('hidden', target !== 'market');
+  $('view-strategies').classList.toggle('hidden', target !== 'strategies');
   $('view-explorer').classList.toggle('hidden', target !== 'explorer');
   if (target === 'explorer') ensureExplorer().catch((err) => toast(err.message, 'error'));
   if (target === 'market') ensureMarket().catch((err) => toast(err.message, 'error'));
+  if (target === 'strategies') ensureStrategies().catch((err) => toast(err.message, 'error'));
   if (location.hash !== `#${target}`) history.replaceState(null, '', `#${target}`);
 }
 
@@ -637,6 +647,134 @@ async function startBackfill() {
   }
 }
 
+/* ---------- Strategies ---------- */
+async function ensureStrategies() {
+  if (strategies.loaded) return;
+  await reloadStrategies();
+}
+
+async function reloadStrategies() {
+  const [list, signalList, decisionList] = await Promise.all([
+    api('/api/strategies'),
+    api('/api/signals?limit=40'),
+    api('/api/decisions?limit=40'),
+  ]);
+  strategies.rows = list.strategies;
+  strategies.lastRun = list.lastRun;
+  strategies.signals = signalList.signals;
+  strategies.decisions = decisionList.decisions;
+  strategies.loaded = true;
+  renderStrategies();
+}
+
+function renderStrategies() {
+  const run = strategies.lastRun || {};
+  setText('stCount', String(strategies.rows.length));
+  setText('stEvaluated', run.evaluated === undefined ? '—' : String(run.evaluated));
+  setText('stSignals', run.signals === undefined ? '—' : String(run.signals));
+  setText('stRejected', run.rejected === undefined ? '—' : String(run.rejected));
+  setText('stConflicts', run.conflicts === undefined ? '—' : String(run.conflicts));
+  setText(
+    'stLastRun',
+    run.at ? `Last run ${istDateTime.format(new Date(run.at))} IST · ${run.durationMs} ms · ${run.symbols} symbols` : 'Not run yet',
+    'hint',
+  );
+
+  const rows = $('stRows');
+  rows.textContent = '';
+  for (const strategy of strategies.rows) {
+    const tr = document.createElement('tr');
+    const cells = [
+      strategy.id,
+      strategy.name,
+      strategy.regimes.join(', '),
+      strategy.marketTypes.join(', '),
+      strategy.state,
+      `${strategy.counts.accepted}/${strategy.counts.total}`,
+    ];
+    cells.forEach((value, index) => {
+      const td = document.createElement('td');
+      td.textContent = value;
+      if (index === 4) td.className = strategy.state === 'live' ? 'state-live' : 'state-shadow';
+      tr.appendChild(td);
+    });
+    rows.appendChild(tr);
+  }
+
+  const signalRows = $('stSignalRows');
+  signalRows.textContent = '';
+  for (const signal of strategies.signals) {
+    const tr = document.createElement('tr');
+    const cells = [
+      istDateTime.format(new Date(signal.ts)),
+      signal.strategy_id,
+      signal.symbol,
+      signal.side,
+      fixed(signal.entry),
+      fixed(signal.stop),
+      signal.target === null ? 'trail' : fixed(signal.target),
+      signal.rr === null ? '—' : String(signal.rr),
+      signal.regime ? `${signal.regime} ${(signal.regime_confidence * 100).toFixed(0)}%` : '—',
+      signal.status,
+    ];
+    cells.forEach((value, index) => {
+      const td = document.createElement('td');
+      td.textContent = value;
+      if (index === 3) td.className = signal.side === 'long' ? 'pos' : 'neg';
+      tr.appendChild(td);
+    });
+    signalRows.appendChild(tr);
+  }
+  if (!strategies.signals.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 10;
+    td.className = 'hint';
+    td.textContent = 'No shadow signals yet. Run an evaluation.';
+    tr.appendChild(td);
+    signalRows.appendChild(tr);
+  }
+
+  const feed = $('stDecisions');
+  feed.textContent = '';
+  for (const decision of strategies.decisions) {
+    const li = document.createElement('li');
+    const time = document.createElement('span');
+    time.className = 'a-time';
+    time.textContent = istDateTime.format(new Date(decision.ts));
+    const text = document.createElement('span');
+    text.className = 'a-action';
+    text.textContent = `${decision.action}${decision.strategy_id ? ` · ${decision.strategy_id}` : ''}${decision.symbol ? ` · ${decision.symbol}` : ''}${decision.reason ? ` — ${decision.reason}` : ''}`;
+    const actor = document.createElement('span');
+    actor.className = 'a-actor';
+    actor.textContent = decision.action;
+    li.append(time, text, actor);
+    feed.appendChild(li);
+  }
+  if (!strategies.decisions.length) {
+    const li = document.createElement('li');
+    li.textContent = 'No decisions yet.';
+    feed.appendChild(li);
+  }
+}
+
+async function runStrategies() {
+  const button = $('stRun');
+  button.disabled = true;
+  try {
+    const result = await api('/api/strategies/run', { method: 'POST', body: '{}' });
+    const summary = result.summary;
+    toast(
+      `Evaluated ${summary.evaluated} candidates · ${summary.signals} signals · ${summary.rejected} rejected · ${summary.conflicts} conflicts.`,
+    );
+    await reloadStrategies();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /* ---------- API Explorer ---------- */
 async function ensureExplorer() {
   if (explorer.loaded) return;
@@ -882,6 +1020,7 @@ function wire() {
 
   $('mktRefresh').addEventListener('click', refreshMarket);
   $('mktBackfill').addEventListener('click', startBackfill);
+  $('stRun').addEventListener('click', runStrategies);
   for (const button of document.querySelectorAll('.filter')) {
     button.addEventListener('click', () => {
       market.type = button.dataset.market;

@@ -32,6 +32,7 @@
     <nav class="tabs" aria-label="Sections">
       <button class="tab is-active" type="button" data-view="overview">Overview</button>
       <button class="tab" type="button" data-view="market">Market</button>
+      <button class="tab" type="button" data-view="strategies">Strategies</button>
       <button class="tab" type="button" data-view="explorer">API Explorer</button>
     </nav>
 
@@ -151,6 +152,55 @@
             </table>
           </div>
           <div id="marketDetail" class="market-detail hidden"></div>
+        </div>
+      </section>
+
+      <section id="view-strategies" class="view hidden" aria-label="Strategies and regimes">
+        <div class="strategies">
+          <div class="market-bar">
+            <div class="market-chips">
+              <span class="chip">Strategies <strong id="stCount">15</strong></span>
+              <span class="chip">Evaluated <strong id="stEvaluated">—</strong></span>
+              <span class="chip">Signals <strong id="stSignals">—</strong></span>
+              <span class="chip">Rejected <strong id="stRejected">—</strong></span>
+              <span class="chip">Conflicts <strong id="stConflicts">—</strong></span>
+            </div>
+            <div class="market-actions">
+              <button id="stRun" class="btn" type="button">Run evaluation</button>
+              <span id="stLastRun" class="hint"></span>
+            </div>
+          </div>
+
+          <div class="strategies-grid">
+            <div class="panel-like">
+              <h2>Strategy shadow status</h2>
+              <div class="market-table-wrap short">
+                <table class="market-table small-table">
+                  <thead>
+                    <tr><th>ID</th><th>Name</th><th>Regimes</th><th>Markets</th><th>State</th><th>Signals</th></tr>
+                  </thead>
+                  <tbody id="stRows"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel-like">
+              <h2>Shadow signals</h2>
+              <div class="market-table-wrap short">
+                <table class="market-table small-table">
+                  <thead>
+                    <tr><th>Time</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>R:R</th><th>Regime</th><th>Status</th></tr>
+                  </thead>
+                  <tbody id="stSignalRows"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel-like">
+              <h2>Decision / rejection feed</h2>
+              <ul id="stDecisions" class="audit"></ul>
+            </div>
+          </div>
         </div>
       </section>
 

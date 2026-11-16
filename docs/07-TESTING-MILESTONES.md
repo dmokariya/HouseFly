@@ -201,6 +201,12 @@ regimes stored per closed 1h bar; Market tab renders live data. Spot correctly s
 
 - Common interface, registry, 15 implementations, parameter schemas, shadow evaluation,
   decision logging.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+510 evaluations per run (34 symbols × 15), 9 shadow signals, 12 explained rejections,
+2 conflicts, 0 errors; duplicate prevention verified on the next run; Strategies tab live.
+
 - Tests: deterministic outputs on fixtures, no future data, regime applicability, conflict
   rules, no-trade reasons.
 - Exit: all 15 evaluate in shadow; Strategies tab shows signals and reasons.
@@ -355,8 +361,8 @@ verification) at each milestone; M1 is reflected below.
 | F17 | Dynamic universe | market/universe | Market | Verified | M3: reasons per gate |
 | F18 | Indicators | market/indicators | — | Verified | M3 unit tests |
 | F19 | 5-regime classifier + confidence | engine/regime | Strategies | Verified | M3 per closed 1h bar |
-| F20 | 15 strategy implementations | strategies | Strategies | Planned | |
-| F21 | Signal/decision log incl. no-trade | engine/decision | Strategies | Planned | |
+| F20 | 15 strategy implementations | strategies | Strategies | Verified | M4 |
+| F21 | Signal/decision log incl. no-trade | engine/decision | Strategies | Verified | M4 reasons+conflicts |
 | F22 | Backtest engine + cost model | backtest | Backtest report | Planned | |
 | F23 | Walk-forward + OOS | backtest/walkforward | Backtest report | Planned | |
 | F24 | Optimizer + overfitting penalties | backtest/optimizer | Backtest report | Planned | |
@@ -379,7 +385,7 @@ verification) at each milestone; M1 is reflected below.
 | F41 | Overview cards/charts | web | Overview | Planned | |
 | F42 | Running Trades table/drawer | web | Running | Planned | |
 | F43 | Trade History filters/export | web | History | Planned | |
-| F44 | Strategies & Regimes tab | web | Strategies | Planned | |
+| F44 | Strategies & Regimes tab | web | Strategies | Implemented | M4 status+signals; promo history M7 |
 | F45 | Edge Scorecard tab | web | Edge | Planned | |
 | F46 | Paper Wallet tab | web | Wallet | Planned | |
 | F47 | Market & API Explorer tab | web | Market/API | Implemented | M3 table+regimes; chart in M9 |

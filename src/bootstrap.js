@@ -10,11 +10,14 @@ import { createAuditRepository } from './db/repositories/audit.js';
 import { createHealthRepository } from './db/repositories/health.js';
 import { createPositionsRepository } from './db/repositories/positions.js';
 import { createMarketRepository } from './db/repositories/market.js';
+import { createStrategyRepository } from './db/repositories/strategies.js';
 import { createScheduler } from './engine/scheduler.js';
 import { createPowerEngine } from './engine/power.js';
 import { createHealthMonitor } from './engine/health.js';
 import { createDeltaConnections } from './engine/connections.js';
 import { createMarketSync } from './market/sync.js';
+import { createStrategyRunner } from './engine/strategy-runner.js';
+import { strategyRows, validateRegistry } from './strategies/registry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -54,6 +57,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     health: createHealthRepository(db),
     positions: createPositionsRepository(db),
     market: createMarketRepository(db),
+    strategies: createStrategyRepository(db),
   };
 
   if (!config.riskStatus.ok) {
@@ -108,6 +112,9 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     logger,
     universeLimits: config.universe,
   });
+  validateRegistry();
+  repos.strategies.upsertStrategies(strategyRows());
+  const runner = createStrategyRunner({ repos, logger });
 
   scheduler.register('health', config.app.scheduler.healthSampleMs, () =>
     healthMonitor.sample('scheduled'),
@@ -121,6 +128,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   scheduler.register('market', 300_000, () =>
     config.runtime.disableNetwork ? { skipped: 'network_disabled' } : market.refreshAll(),
   );
+  scheduler.register('strategies', 300_000, () => runner.runNow());
 
   power.boot();
 
@@ -144,6 +152,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     healthMonitor,
     connections,
     market,
+    runner,
     safeMode,
     integrityOk,
     migrationResult,

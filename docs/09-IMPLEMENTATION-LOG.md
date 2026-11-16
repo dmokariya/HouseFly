@@ -161,3 +161,47 @@ and the full 1-year backfill remain for later milestones.
 **M3 exit tests:** 61/61 automated tests pass (indicators, regime boundaries, universe
 gates/reasons, candle pagination/dedupe, product normalisation, market API validation);
 live Market tab renders with real data and resumes after restart.
+
+---
+
+## M4 — strategy framework and 15 strategies (2026-11-16)
+
+**Status:** complete. All 15 strategies evaluate in shadow; no order path exists yet.
+
+### Built
+
+| Area | Files | Result |
+|------|-------|--------|
+| Contract | `strategies/base.js`, `strategies/lib.js` | pure `evaluate(ctx)`, validated signal levels, timeframe aggregation, wick/VWAP/z-score helpers |
+| Registry | `strategies/registry.js` | 15 unique strategies validated at boot; ids S01–S15 |
+| Strategies | `strategies/s01…s15` | EMA trend, Donchian, HTF pullback, Keltner, squeeze, ORB, failed breakout, liquidity sweep, RSI-2, Bollinger reversion, VWAP z, cross-sectional momentum/reversal, funding fade, prior-day fade |
+| Decision rules | `engine/decision.js` | regime gate, market-type gate, spot long-only skip, invalid levels, duplicate detection, conflict detection |
+| Runner | `engine/strategy-runner.js` | builds 15m/1h/4h/1d context, funding series and cross-section; writes signals/decisions; runs every 5 min while Power ON |
+| Storage | migration `004_strategies.sql`, `repositories/strategies.js` | strategy registry, shadow signals with unique per-bar index, decisions |
+| UI | Strategies tab | shadow status, signal feed, rejection/conflict feed, run button, last-run metrics |
+
+### Live verification
+
+- First run: **34 symbols × 15 strategies = 510 evaluations**, **9 shadow signals**, 12
+  rejected setups, 2 conflict signals, 0 errors, 552 ms.
+- Second run on the same bar: 9 duplicates ignored, 0 new signals — duplicate prevention works.
+- Rejections are explanatory: `regime_not_allowed`, `SKIPPED_SPOT_LONG_ONLY` (ETH_INR),
+  `market_type_not_allowed`.
+- Conflict example: AAVEUSD had S09 short and S07 long on the same bar; both signals are
+  stored as `shadow_conflict` and a conflict decision is logged. No side is silently chosen.
+- Eligible flags are stored per signal so M7 can separate watch-universe evidence from
+  eligible evidence.
+
+### Notes and limits
+
+- S12/S13 only evaluate inside their rebalance windows (Monday 00:00 UTC / 00:00 UTC), so
+  they legitimately produce `not_rebalance_window` most of the time.
+- S14 uses the z-score of funding, which is unit-free, so its direction does not depend on
+  the unresolved funding unit; **funding cost remains excluded** from all P&L and scoring.
+- Signals are shadow-only: no broker, wallet, order or risk-engine write occurs in M4.
+- Parameter ranges and version preservation are still M5 concerns; this milestone freezes
+  version `1.0.0` logic for each strategy.
+
+**M4 exit tests:** 70/70 automated tests pass (registry, determinism, signal shape,
+targeted setups, decision gates, spot long-only, conflicts, runner over seeded candles);
+all 15 evaluated live with zero errors.
