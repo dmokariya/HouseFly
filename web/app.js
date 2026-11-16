@@ -340,6 +340,13 @@ function render(status) {
   setText('sbWs', `WS pub ${pub.state}${priv.state && priv.state !== 'stopped' ? ` · priv ${priv.state}` : ''}`, stateClass(pub.state));
   setText('sbClock', `Clock ${skew === null || skew === undefined ? '—' : `${skew}ms`}`, Math.abs(skew || 0) <= 3000 ? 'ok' : 'bad');
   setText('sbQuota', `Quota ${conn.rate ? `${conn.rate.used}/${conn.rate.limit}` : '—'}`, '');
+  setText(
+    'sbBackup',
+    status.backup
+      ? `Backup ${status.backup.integrityOk ? '✓' : '✕'} ${istClock.format(new Date(status.backup.ts))}`
+      : 'Backup —',
+    status.backup ? (status.backup.integrityOk ? 'ok' : 'bad') : '',
+  );
   setText('sbMode', `Mode ${status.app.mode.toUpperCase()} · Auto ${autoOn ? 'ON' : 'OFF'} · Break ${status.break ? 'ON' : 'OFF'}${(status.idle || []).some((row) => row.active) ? ' · Idle ON' : ''}`);
   setText('sbRisk', `Risk ${status.risk.ok ? '●' : '✕'} ${String(status.risk.actualHash).slice(0, 8)}`, status.risk.ok ? 'ok' : 'bad');
   setText('sbVersion', `v${status.app.version}`);
@@ -1207,16 +1214,19 @@ async function evaluateEdge() {
 
 /* ---------- Settings and risk ---------- */
 async function loadSettings() {
-  const [risk, live, mode, notificationSettings] = await Promise.all([
+  const [risk, live, mode, notificationSettings, backupData] = await Promise.all([
     api('/api/risk'),
     api('/api/live/status'),
     api('/api/mode'),
     api('/api/notifications/settings'),
+    api('/api/backups'),
   ]);
   settingsState.risk = risk.risk;
   settingsState.live = live.live;
   settingsState.mode = mode.mode;
+  settingsState.backups = backupData;
   renderSettings();
+  renderBackups();
   setText(
     'webhookStatus',
     notificationSettings.webhookConfigured
@@ -1224,6 +1234,99 @@ async function loadSettings() {
       : 'not configured',
     'hint',
   );
+}
+
+function renderBackups() {
+  const data = settingsState.backups;
+  if (!data) return;
+  const backups = data.backups;
+  setText('backupPath', `Backup folder: ${backups.dir}`);
+  const last = backups.lastRun;
+  setText(
+    'backupStatus',
+    last
+      ? `${last.status}${last.file ? ` · ${last.file}` : ''}${last.error ? ` · ${last.error}` : ''}`
+      : backups.latest
+        ? `latest ${backups.latest.file}`
+        : 'no backup yet',
+    'hint',
+  );
+  const rows = $('backupRows');
+  rows.textContent = '';
+  for (const backup of backups.list || []) {
+    const tr = document.createElement('tr');
+    for (const value of [
+      istDateTime.format(new Date(backup.ts)),
+      backup.file || '—',
+      backup.size_bytes === null ? '—' : bytes(backup.size_bytes),
+      backup.integrity_ok ? 'ok' : backup.status === 'failed' ? '—' : 'failed',
+      backup.status,
+      backup.sha256 ? `${backup.sha256.slice(0, 12)}…` : '—',
+    ]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.appendChild(td);
+    }
+    rows.appendChild(tr);
+  }
+  if (!(backups.list || []).length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 6;
+    td.className = 'hint';
+    td.textContent = 'No backups yet.';
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+  const github = data.github;
+  setText(
+    'githubStatus',
+    github.ok
+      ? `GitHub: ${github.branch} · ${github.clean ? 'clean' : `${github.changedFiles} uncommitted`} · ${github.lastCommit}${github.ahead === null ? '' : ` · ahead ${github.ahead}/behind ${github.behind}`}`
+      : `GitHub: ${github.error}`,
+    'hint',
+  );
+}
+
+async function runBackupNow() {
+  try {
+    const result = await api('/api/backups/run', { method: 'POST', body: '{}' });
+    toast(result.ok ? 'Database backup complete.' : `Backup failed: ${result.result?.error}`, result.ok ? 'info' : 'error');
+    await loadSettings();
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function verifyBackup() {
+  try {
+    const result = await api('/api/backups/verify', { method: 'POST', body: '{}' });
+    toast(
+      result.ok
+        ? `Backup verified · integrity ${result.report.integrityOk ? 'ok' : 'failed'} · hash ${result.report.hashMatches === false ? 'mismatch' : 'match'}`
+        : `Verification failed: ${result.error}`,
+      result.ok ? 'info' : 'error',
+    );
+    await loadSettings();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function runRestoreDrill() {
+  try {
+    const result = await api('/api/backups/drill', { method: 'POST', body: '{}' });
+    toast(
+      result.ok
+        ? `Restore drill passed · ${result.report.restored.counts?.positions ?? 0} positions · integrity ok`
+        : 'Restore drill failed',
+      result.ok ? 'info' : 'error',
+    );
+    await loadSettings();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 async function saveWebhook() {
@@ -2382,6 +2485,9 @@ function wire() {
   $('tradeApply').addEventListener('click', applyTradeFilters);
   $('tradeCsv').addEventListener('click', exportTradesCsv);
   $('webhookSave').addEventListener('click', saveWebhook);
+  $('backupNow').addEventListener('click', runBackupNow);
+  $('backupVerify').addEventListener('click', verifyBackup);
+  $('backupDrill').addEventListener('click', runRestoreDrill);
   $('manualSubmit').addEventListener('click', placeManualOrder);
   $('edEvaluate').addEventListener('click', evaluateEdge);
   $('edSource').addEventListener('change', (event) => {

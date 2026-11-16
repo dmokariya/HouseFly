@@ -78,6 +78,12 @@ export function createApiRouter(context) {
       })),
       live: context.liveGate.status(),
       unreadNotifications: repos.notifications.unreadCount(),
+      backup: (() => {
+        const latest = repos.backups.latest();
+        return latest
+          ? { ts: latest.ts, file: latest.file, integrityOk: latest.integrity_ok, sizeBytes: latest.size_bytes }
+          : null;
+      })(),
       risk: {
         ok: config.riskStatus.ok,
         actualHash: config.riskStatus.actualHash,
@@ -689,6 +695,46 @@ export function createApiRouter(context) {
           'Content-Length': Buffer.byteLength(payload),
         });
         return res.end(payload);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/backups') {
+        return sendJson(res, 200, {
+          ok: true,
+          backups: context.backups.status(),
+          github: context.githubStatus(),
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/backups/run') {
+        const result = await context.backups.runBackup({ trigger: 'manual' });
+        return sendJson(res, result.ok ? 200 : 500, {
+          ok: result.ok,
+          result,
+          backups: context.backups.status(),
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/backups/verify') {
+        const body = await readJsonBody(req);
+        try {
+          const report = context.backups.verify(body.file);
+          return sendJson(res, 200, { ok: report.ok, report });
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: err.message });
+        }
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/backups/drill') {
+        try {
+          const report = context.backups.drill();
+          return sendJson(res, 200, { ok: report.ok, report });
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: err.message });
+        }
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/backups/github') {
+        return sendJson(res, 200, { ok: true, github: context.githubStatus() });
       }
 
       if (req.method === 'GET' && url.pathname === '/api/market/summary') {

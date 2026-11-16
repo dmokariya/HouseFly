@@ -18,7 +18,10 @@ import { createBreakRepository } from './db/repositories/break.js';
 import { createEdgeRepository } from './db/repositories/edge.js';
 import { createRiskRepository } from './db/repositories/risk.js';
 import { createNotificationRepository } from './db/repositories/notifications.js';
+import { createBackupRepository } from './db/repositories/backups.js';
 import { createNotifier } from './notify/notifier.js';
+import { createBackupService } from './backup/service.js';
+import { githubStatus } from './backup/github.js';
 import { createQuoteProvider } from './execution/quotes.js';
 import { createPaperBroker } from './execution/paper-broker.js';
 import { createExecutionService } from './execution/service.js';
@@ -83,6 +86,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     edge: createEdgeRepository(db),
     risk: createRiskRepository(db),
     notifications: createNotificationRepository(db),
+    backups: createBackupRepository(db),
   };
 
   const seededUsd = repos.wallet.get('USD');
@@ -128,6 +132,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     logger,
     macosEnabled: env.NODE_ENV !== 'test',
   });
+  const backups = createBackupService({ db, config, repos, logger, notifier });
   const connections = createDeltaConnections({
     config,
     credentials: readDeltaCredentials({ rootDir, env }),
@@ -263,6 +268,9 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   scheduler.register('autotrader', 15_000, () => autoTrader.run());
   scheduler.register('edge', 900_000, () => edgeService.run());
   scheduler.register('risk', 30_000, () => risk.refresh());
+  scheduler.register('backup', config.app.backup.intervalMs, () =>
+    backups.runBackup({ trigger: 'scheduled' }),
+  );
 
   power.boot();
 
@@ -301,6 +309,8 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     quoteProvider,
     edgeService,
     notifier,
+    backups,
+    githubStatus: () => githubStatus(rootDir),
     safeMode,
     integrityOk,
     migrationResult,

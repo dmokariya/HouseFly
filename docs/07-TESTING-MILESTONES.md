@@ -291,6 +291,13 @@ wallet P&L curve, portfolio card, and in-app + macOS notifications verified live
 
 - Snapshot/integrity/retention/manifest, GitHub code backup, macOS/webhook notifications,
   setup/recovery docs, restore drill.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+real 233 MB snapshot in `tradingbackups/housefly/local/`, integrity/hash verified, restore
+drill passed, retention and failure alerts tested, GitHub status reported, CLI and Settings
+actions available.
+
 - Tests: backup/restore to temp DB, failure alert, retention, no secrets in backup.
 - Exit: restore drill passes; backup path verified in tradingbackups.
 
@@ -430,11 +437,11 @@ verification) at each milestone; M1 is reflected below.
 | F51 | Notifications (in-app/macOS/webhook) | notify | global | Verified | M9 macOS+in-app |
 | F52 | Structured logs + error reporting | logger | Logs | Verified | M1 redaction/rotation |
 | F53 | DB schema/retention/vacuum | db | Health | Implemented | M1 foundation tables; trading tables per milestone |
-| F54 | SQLite backups + manifest + retention | backup | Settings | Planned | |
-| F55 | GitHub code backup | backup/github | Settings | Planned | |
-| F56 | Restore drill | scripts/backup | Settings | Planned | |
+| F54 | SQLite backups + manifest + retention | backup | Settings | Verified | M10 233MB snapshot |
+| F55 | GitHub code backup | backup/github | Settings | Implemented | M10 status; no auto-push |
+| F56 | Restore drill | scripts/backup | Settings | Verified | M10 passed |
 | F57 | Logo/favicon/apple icon | web/assets | global | Verified | M1 |
-| F58 | Setup/ops/recovery docs | docs | — | Planned | |
+| F58 | Setup/ops/recovery docs | docs | — | Verified | docs/06 updated |
 | F59 | E2E acceptance suite | test | — | Planned | |
 | F60 | No placeholder/mock production audit | all | — | Planned | |
 | F61 | Spot trading (long-only, INR) | execution/market | Market/Trades | Planned | 4 pairs |

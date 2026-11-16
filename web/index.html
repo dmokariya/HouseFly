@@ -478,6 +478,24 @@
           </div>
 
           <div class="panel-like">
+            <h2>Backups and restore</h2>
+            <div class="bt-controls">
+              <button id="backupNow" class="btn" type="button">Backup now</button>
+              <button id="backupVerify" class="btn" type="button">Verify latest</button>
+              <button id="backupDrill" class="btn" type="button">Restore drill</button>
+              <span id="backupStatus" class="hint">—</span>
+            </div>
+            <p class="hint" id="backupPath">—</p>
+            <div class="market-table-wrap short">
+              <table class="market-table small-table">
+                <thead><tr><th>Time</th><th>File</th><th>Size</th><th>Integrity</th><th>Status</th><th>SHA</th></tr></thead>
+                <tbody id="backupRows"></tbody>
+              </table>
+            </div>
+            <p class="hint" id="githubStatus">GitHub: —</p>
+          </div>
+
+          <div class="panel-like">
             <h2>Breaches / resets</h2>
             <ul id="breachRows" class="audit"></ul>
           </div>
@@ -546,6 +564,7 @@
       <span id="sbWs">WS —</span>
       <span id="sbClock">Clock —</span>
       <span id="sbQuota">Quota —</span>
+      <span id="sbBackup">Backup —</span>
       <span id="sbMode">Mode PAPER</span>
       <span id="sbRisk">Risk —</span>
       <span id="sbHealth">Health —</span>

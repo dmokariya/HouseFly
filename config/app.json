@@ -23,5 +23,10 @@
   },
   "ui": {
     "refreshMs": 5000
+  },
+  "backup": {
+    "dir": "/Users/dinesh/Documents/GitHub/tradingbackups/housefly/local",
+    "retentionCount": 14,
+    "intervalMs": 21600000
   }
 }

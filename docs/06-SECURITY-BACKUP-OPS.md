@@ -117,7 +117,7 @@ egress IP as seen by Delta.
   now” button is available.
 - No GitHub Actions or cloud CI required. Tests run locally.
 
-### 2.2 Database backup
+### 2.2 Database backup (implemented)
 
 Live DB: `data/housefly.db` (WAL). Never sync the live DB file with Google Drive; WAL +
 cloud sync can corrupt it.
@@ -125,42 +125,44 @@ cloud sync can corrupt it.
 Backup destination:
 `/Users/dinesh/Documents/GitHub/tradingbackups/housefly/local/`
 
-Layout:
+Layout (as built):
 
 ```
 tradingbackups/housefly/local/
-├── housefly-YYYYMMDD-HHMMSS.db      SQLite snapshot (VACUUM INTO)
-├── housefly-YYYYMMDD-HHMMSS.json    manifest: size, sha256, schema version, counts, integrity
-├── reports/                          diagnostic reports copied for off-machine recovery
-└── latest.json                       pointer to the newest verified backup
+├── housefly-2026-11-16T09-51-17-256Z.db          SQLite snapshot (VACUUM INTO)
+├── housefly-2026-11-16T09-51-17-256Z.db.manifest.json
+│                                                   size, sha256, migrations, row counts,
+│                                                   integrity, trigger, app version
+└── (older snapshots per retention)
 ```
 
-Process (while the app is running; no second daemon):
+Process (in-process, while the app runs):
 
-1. `VACUUM INTO` a temp file (consistent snapshot, WAL-safe).
-2. `PRAGMA integrity_check` on the snapshot.
-3. Compute SHA-256 and write the manifest.
-4. Atomically rename into the backup folder.
-5. Copy `data/reports/*.md|json` changed since last backup.
-6. Apply retention: 30 daily, 12 weekly, 12 monthly; keep the newest verified backup always.
-7. Record `backups` row; notify on failure; never delete the last good backup.
-8. Google Drive syncs the folder externally. HouseFly only creates the files; it does not
-   control or verify Google Drive.
+1. `VACUUM INTO` a snapshot file in the backup folder (WAL-safe, consistent).
+2. `PRAGMA quick_check` on the snapshot (full check remains available for drill/manual).
+3. SHA-256 and manifest written next to the file.
+4. `backups` row recorded (status, size, hash, integrity, trigger).
+5. Retention keeps the newest **14** snapshots (`config/app.json`); the newest good backup is
+   never deleted.
+6. Google Drive syncs the folder externally. HouseFly only creates the files; it cannot
+   verify Google Drive.
+7. Failures are recorded and sent as a **critical** notification; success is informational.
 
-Schedule: on app start (if the last backup is >24h old), daily at 02:00 IST while Power is
-ON, and after the trading day close. If the app is off at 02:00, the backup runs at the next
-start and the dashboard shows “overdue.” A “Backup now” button is always available.
+Schedule: the `backup` task runs immediately on Power ON and every 6 hours while Power is ON
+(`backup.intervalMs`). “Backup now” is always available in Settings. If the app is off, no
+backup runs until the next Power ON.
 
 Restore drill (tested before completion):
 
-```
-scripts/restore-db.js <backup.db> --to data/restore-test.db
-# integrity check, row counts, open trade/position reconciliation report
-```
+- Settings → **Restore drill**, or `POST /api/backups/drill`.
+- Copies the latest verified snapshot to a temporary file, runs `quick_check`, compares
+  schema/migration count and row counts, deletes the temporary file, and audits the result.
+- It never overwrites the live database.
+- Manual restore of production still requires the app stopped, the current DB archived, the
+  snapshot copied to `data/housefly.db`, WAL/SHM removed, then startup reconciliation. The app
+  never auto-restores without explicit confirmation.
 
-Restoring production requires the app stopped, the current DB archived, the backup copied
-to `data/housefly.db`, WAL/SHM removed, then startup reconciliation. The app never
-auto-restores a backup without explicit confirmation.
+CLI: `npm run backup-now` performs an audited backup using the same service.
 
 ### 2.3 What is not backed up
 

@@ -1,6 +1,6 @@
 # HOUSEFLY
 
-**Status: M9 complete — all nine dashboard tabs, charts, trade details/filters/CSV, logs/health and notifications verified. M10 (backups, restore, ops) next.**
+**Status: M10 complete — backups, manifests, retention, failure alerts and restore drills verified in `tradingbackups/housefly/local/`. M11 (end-to-end acceptance) next.**
 
 HOUSEFLY is a local, single-process crypto trading application for **Delta Exchange India**.
 It trades **crypto perpetual futures and INR spot pairs**, runs at `http://127.0.0.1:5001`,

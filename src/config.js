@@ -63,6 +63,11 @@ function validateApp(app) {
   if (app.region !== 'india') {
     throw new Error('config: app.region must be "india" — this build targets Delta Exchange India only');
   }
+  if (!app.backup || typeof app.backup.dir !== 'string' || !app.backup.dir) {
+    throw new Error('config: app.backup.dir is required');
+  }
+  requireNumber(app.backup.retentionCount, 'app.backup.retentionCount', { min: 1, max: 365, integer: true });
+  requireNumber(app.backup.intervalMs, 'app.backup.intervalMs', { min: 60_000, max: 7 * 86_400_000 });
   return app;
 }
 
@@ -156,6 +161,10 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
     rootDir,
     effectiveEnv.HOUSEFLY_LOG_DIR || path.join(dataDir === path.resolve(rootDir, app.dataDir) ? app.logDir : 'logs'),
   );
+  const backupDir = path.resolve(
+    rootDir,
+    effectiveEnv.HOUSEFLY_BACKUP_DIR || app.backup.dir,
+  );
 
   const envSummary = {
     hasApiKey: Boolean(effectiveEnv.DELTA_API_KEY),
@@ -190,6 +199,7 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
       dataDir,
       logDir,
       dbFile: path.join(dataDir, 'housefly.db'),
+      backupDir,
       migrationsDir: path.join(rootDir, 'src', 'db', 'migrations'),
       webDir: path.join(rootDir, 'web'),
       reportsDir: path.join(dataDir, 'reports'),

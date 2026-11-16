@@ -26,6 +26,14 @@ export function makeTempRoot({ tamperRisk = false, appOverrides = null } = {}) {
     const appFile = path.join(dir, 'config', 'app.json');
     const app = JSON.parse(fs.readFileSync(appFile, 'utf8'));
     fs.writeFileSync(appFile, JSON.stringify({ ...app, ...appOverrides }, null, 2));
+  } else {
+    // Keep test backups inside the sandbox, never in the real tradingbackups folder.
+    const appFile = path.join(dir, 'config', 'app.json');
+    const app = JSON.parse(fs.readFileSync(appFile, 'utf8'));
+    fs.writeFileSync(
+      appFile,
+      JSON.stringify({ ...app, backup: { ...app.backup, dir: path.join(dir, 'backups') } }, null, 2),
+    );
   }
   if (tamperRisk) fs.appendFileSync(path.join(dir, 'config', 'risk-limits.json'), '\n');
   fs.symlinkSync(path.join(DEFAULT_ROOT, 'src'), path.join(dir, 'src'), 'dir');

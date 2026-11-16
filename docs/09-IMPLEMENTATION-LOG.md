@@ -466,3 +466,48 @@ plus notifications and charts.
 
 **M9 exit tests:** 109/109 automated tests pass; notifications, logs, CSV, details, charts
 and all tabs verified in the running app.
+
+---
+
+## M10 — backups, restore drill and operations (2026-11-16)
+
+**Status:** complete. Snapshots, manifests, retention, failure alerts and restore drills are
+verified against the real database and the approved backup folder.
+
+### Built
+
+| Area | Files | Result |
+|------|-------|--------|
+| Backup service | `backup/service.js`, migration 011, `repositories/backups.js` | `VACUUM INTO` snapshot, `quick_check`, sha256, manifest, backups row, retention |
+| Scheduling | bootstrap | immediate on Power ON, then every 6 hours while Power ON |
+| Restore drill | service + API + Settings | copies latest snapshot to a temp file, verifies integrity/counts, deletes it, audits |
+| Failure alerts | notifier | backup failure → critical notification; success → informational |
+| GitHub status | `backup/github.js` | branch, remote, clean/dirty, last commit, ahead/behind; no auto-push |
+| CLI | `scripts/backup-now.js` | `npm run backup-now` |
+| UI | Settings | backup path, run/verify/drill buttons, history table, GitHub status, status-bar backup chip |
+| Docs | `docs/06` | implemented backup/restore behaviour and retention |
+
+### Live verification
+
+- Backup written to `/Users/dinesh/Documents/GitHub/tradingbackups/housefly/local/`:
+  `housefly-2026-11-16T09-51-17-256Z.db` — **233 MB**, sha256 recorded, integrity **ok**.
+- Verify: integrity ok, hash match, **11 migrations**, counts included (positions 2, orders 4,
+  signals 16, backtest trades 126,970).
+- Restore drill: passed; temporary restored DB had integrity ok and the same position count,
+  then was deleted.
+- GitHub status: `main`, private remote `dmokariya/HouseFly`, last commit shown, ahead/behind
+  reported. No auto-push and no secrets.
+- Failure path tested: unwritable target records a failed backup and sends a critical
+  notification.
+- Retention tested: only the configured number of snapshots remain.
+
+### Limits
+
+- Backups run only while the app is on (Power ON or dashboard process with the scheduler
+  running); no separate daemon.
+- Google Drive sync is external; HouseFly cannot verify that files left the machine.
+- Automatic full restore is deliberately not exposed; recovery is a manual runbook step.
+- Each snapshot is ~233 MB; retention 14 uses roughly 3.3 GB.
+
+**M10 exit tests:** 113/113 automated tests pass; real backup/verify/drill succeeded in the
+approved folder; retention and failure alerts verified.
