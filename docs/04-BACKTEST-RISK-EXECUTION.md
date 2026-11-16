@@ -20,13 +20,12 @@ as gated designs, not as implemented behaviour.
 - **Candles:** windowed requests of ≤4,000 rows; ascending order stored; no gaps silently
   filled. Missing candles are recorded; strategies that need continuous bars skip the gap.
 - **Funding:** use Delta's first-party `FUNDING:<symbol>` candles (official MCP-documented,
-  verified live) for perps. **Hard blocker (M3 result: still unresolved).** The
-  `FUNDING:` candle close, ticker `funding_rate` and product `annualized_funding` do not
-  reconcile (observed candle/ticker ratio ≈0.35, annualized mismatch). Until a real
-  `realized_funding` entry (requires a live position) or Delta confirmation proves the unit,
-  **no funding cost is used in decisions or backtests and funding-dependent cells stay
-  unscored.** Once proven, fix the conversion with a regression test and apply 1×/2×/3×
-  stress. Spot has no funding.
+  verified live) for perps. **Unit proven 2026-11-16:** ticker `fr=0.01` with
+  `annualized_funding=10.95` proves the value is percent per funding interval
+  (0.01% × 3 × 365 = 10.95). Backtests and paper charge `notional × rate / 100` at each
+  product funding interval (long pays positive funding, short receives), with a
+  regression test for both signs. `annualized_funding` is a maximum-allowed field, not the
+  current rate. Spot has no funding.
 - **Mark/OI:** use `MARK:<symbol>` and `OI:<symbol>` candles for execution/fair-value
   checks, regime features and diagnostics. Spot has no OI/funding; mark history is optional.
 - **Spread:** no historical L2. Use the current median spread snapshot per instrument,

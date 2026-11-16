@@ -128,7 +128,7 @@ Full inventory and caveats: [02-DELTA-API.md](02-DELTA-API.md).
 | CPU-heavy work | `worker_threads` (one worker) | Backtests/optimisation do not block the dashboard or trading loop; worker sleeps when idle. |
 | Notifications | In-app notification centre + macOS Notification Center (`osascript`) + optional webhook | No external service required; webhook optional for phone alerts. |
 | Scheduler | In-process timers driven by Power state | No cron daemon; when Power is OFF there are no timers. |
-| Process supervisor | **PowerStation + launchd** | User requirement. `KeepAlive=true`, `RunAtLoad=false`; **only PowerStation** bootstraps (start) or boots out (stop) the job, and launchd restarts it only after a crash. Nothing in the app can start/stop/restart it. |
+| Process supervisor | **PowerStation + launchd** | User requirement. `KeepAlive=false`, `RunAtLoad=false`; **only PowerStation** bootstraps (start) or boots out (stop) the job. Nothing in the app, launchd or a script can start, stop or restart it. |
 | Tests | `node:test` + integration fixtures + Playwright (dev only, system Chrome) | No production test runner; UI E2E without downloading a browser. |
 
 ### Rejected alternatives
@@ -154,7 +154,7 @@ There are four distinct controls. They must never be confused in the UI or code.
 **Naming:** the in-app control historically called “Power” is the **background Engine**. It
 starts/stops timers, sockets, market sync and strategy evaluation. It never starts or stops
 the OS process. **Only PowerStation** starts/stops the app process (`RunAtLoad=false`,
-`KeepAlive=true`; PowerStation bootstrap/bootout, crash restarts by launchd).
+`KeepAlive=false`; PowerStation bootstrap/bootout).
 
 | Control | What it starts/stops | What still runs |
 |---------|----------------------|-----------------|
@@ -432,7 +432,7 @@ HouseFly will provide:
   - `Label` = `com.housefly.server`
   - `ProgramArguments` = `/opt/homebrew/bin/node /Users/dinesh/Documents/GitHub/HouseFly/src/server.js`
   - `WorkingDirectory` = HouseFly
-  - `RunAtLoad=false`, `KeepAlive=true`, `ProcessType=Background`, `ThrottleInterval=10` (only PowerStation starts/stops the app; launchd only restarts after a crash)
+  - `RunAtLoad=false`, `KeepAlive=false`, `ProcessType=Background`, `ThrottleInterval=10` (only PowerStation starts/stops the app; nothing restarts it automatically)
   - logs under `~/Library/Logs/housefly.log`
 - `scripts/install-launchd.sh` to copy the plist and print the exact `apps.json` entry.
 - PowerStation `apps.json` entry (one-time, with user approval):

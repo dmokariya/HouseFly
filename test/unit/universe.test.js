@@ -123,3 +123,42 @@ test('spot gates apply INR turnover, fee per side and depth', () => {
   assert.equal(rows[0].eligible, true);
   assert.equal(rows[0].market_type, 'spot');
 });
+
+test('backtest profitability raises the universe score and is exposed as a metric', () => {
+  const products = [product({ symbol: 'BTCUSD' })];
+  const tickers = new Map([['BTCUSD', ticker()]]);
+  const weighted = {
+    ...limits,
+    weights: { ...limits.weights, profitability: 0.13 },
+  };
+  const profitable = scoreUniverse({
+    products,
+    tickers,
+    candleStats: stats(),
+    limits: weighted,
+    profitability: new Map([['BTCUSD', { trades: 20, net_pnl: 200, expectancy: 10 }]]),
+  });
+  const losing = scoreUniverse({
+    products,
+    tickers,
+    candleStats: stats(),
+    limits: weighted,
+    profitability: new Map([['BTCUSD', { trades: 20, net_pnl: -200, expectancy: -10 }]]),
+  });
+  assert.ok(profitable[0].score > losing[0].score);
+  assert.ok(profitable[0].metrics.expectancyPct > 0);
+  assert.ok(losing[0].metrics.expectancyPct < 0);
+  assert.ok(profitable[0].metrics.profitabilityScore > 0.5);
+  assert.ok(losing[0].metrics.profitabilityScore < 0.5);
+  assert.equal(profitable[0].metrics.profitTrades, 20);
+  assert.equal(profitable[0].metrics.backtestNetPnl, 200);
+});
+
+test('symbols without backtest history receive a neutral profitability score', () => {
+  const products = [product({ symbol: 'BTCUSD' })];
+  const tickers = new Map([['BTCUSD', ticker()]]);
+  const weighted = { ...limits, weights: { ...limits.weights, profitability: 0.13 } };
+  const rows = scoreUniverse({ products, tickers, candleStats: stats(), limits: weighted });
+  assert.equal(rows[0].metrics.expectancyPct, null);
+  assert.equal(rows[0].metrics.profitabilityScore, 0.5);
+});

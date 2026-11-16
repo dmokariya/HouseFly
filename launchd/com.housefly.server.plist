@@ -10,7 +10,7 @@
 		<string>production</string>
 	</dict>
 	<key>KeepAlive</key>
-	<true/>
+	<false/>
 	<key>Label</key>
 	<string>com.housefly.server</string>
 	<key>ProcessType</key>

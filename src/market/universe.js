@@ -4,7 +4,15 @@
  */
 
 export const DEFAULT_UNIVERSE = {
-  weights: { liquidity: 0.35, spread: 0.2, fee: 0.15, volatility: 0.15, funding: 0.1, history: 0.05 },
+  weights: {
+    liquidity: 0.3,
+    spread: 0.18,
+    fee: 0.12,
+    volatility: 0.14,
+    funding: 0.08,
+    history: 0.05,
+    profitability: 0.13,
+  },
   perp: {
     max_eligible: 30,
     watch: 40,
@@ -48,14 +56,37 @@ function normLog(value, max) {
   return clamp01(Math.log10(value) / Math.log10(Math.max(max, 10)));
 }
 
+function profitFor(profitability, symbol, marketType) {
+  const raw =
+    profitability instanceof Map ? profitability.get(symbol) : profitability?.[symbol];
+  if (!raw) return { expectancy: null, netPnl: null, trades: 0, expectancyPct: null };
+  const capital = marketType === 'spot' ? 100_000 : 10_000;
+  const trades = Number(raw.trades) || 0;
+  const expectancy = raw.expectancy === null || raw.expectancy === undefined ? null : Number(raw.expectancy);
+  const netPnl = raw.net_pnl === null || raw.net_pnl === undefined ? null : Number(raw.net_pnl);
+  return {
+    expectancy,
+    netPnl,
+    trades,
+    expectancyPct: expectancy === null || !trades ? null : (expectancy / capital) * 100,
+  };
+}
+
 /**
  * @param {object} params
  * @param {Array} params.products normalized product rows
  * @param {Map<string, object>} params.tickers ticker rows by symbol
  * @param {Map<string, {days:number, atrPct:number|null}>} params.candleStats
+ * @param {Map<string, {trades:number, netPnl:number, expectancy:number}>} [params.profitability]
  * @param {object} [params.limits] overrides merged over DEFAULT_UNIVERSE
  */
-export function scoreUniverse({ products, tickers, candleStats, limits = DEFAULT_UNIVERSE }) {
+export function scoreUniverse({
+  products,
+  tickers,
+  candleStats,
+  profitability = new Map(),
+  limits = DEFAULT_UNIVERSE,
+}) {
   const perpCandidates = [];
   const spotCandidates = [];
 
@@ -71,6 +102,7 @@ export function scoreUniverse({ products, tickers, candleStats, limits = DEFAULT
     const fundingBps = fundingPct === null ? null : Math.abs(fundingPct) * 100;
     const price = ticker.price || ticker.mark_price || 0;
     const reasons = [];
+    const profit = profitFor(profitability, product.symbol, product.market_type);
 
     if (product.market_type === 'perp') {
       const gate = limits.perp;
@@ -103,6 +135,7 @@ export function scoreUniverse({ products, tickers, candleStats, limits = DEFAULT
         depth: depthValue,
         atrPct: stats.atrPct,
         historyDays: stats.days,
+        ...profit,
         reasons,
         metrics: {
           turnoverUsd: ticker.turnover_usd,
@@ -112,6 +145,10 @@ export function scoreUniverse({ products, tickers, candleStats, limits = DEFAULT
           depthUsd: depthValue,
           atrPct: stats.atrPct,
           historyDays: stats.days,
+          expectancy: profit.expectancy,
+          expectancyPct: profit.expectancyPct,
+          profitTrades: profit.trades,
+          backtestNetPnl: profit.netPnl,
         },
       });
     } else if (product.market_type === 'spot') {
@@ -146,6 +183,7 @@ export function scoreUniverse({ products, tickers, candleStats, limits = DEFAULT
         depth: depthValue,
         atrPct: stats.atrPct,
         historyDays: stats.days,
+        ...profit,
         reasons,
         metrics: {
           turnoverInr: ticker.turnover_inr,
@@ -154,6 +192,10 @@ export function scoreUniverse({ products, tickers, candleStats, limits = DEFAULT
           depthInr: depthValue,
           atrPct: stats.atrPct,
           historyDays: stats.days,
+          expectancy: profit.expectancy,
+          expectancyPct: profit.expectancyPct,
+          profitTrades: profit.trades,
+          backtestNetPnl: profit.netPnl,
         },
       });
     }
@@ -178,7 +220,11 @@ export function scoreUniverse({ products, tickers, candleStats, limits = DEFAULT
           ? 1 - clamp01((row.fundingBps ?? 0) / limits.perp.max_funding_bps_per_8h)
           : 1;
       const historyScore = clamp01(row.historyDays / 90);
-      const weights = limits.weights;
+      const profitScore =
+        row.expectancyPct === null
+          ? 0.5
+          : 1 / (1 + Math.exp(-row.expectancyPct / 0.25));
+      const weights = { profitability: 0, ...limits.weights };
       row.score =
         100 *
         (liquidity * weights.liquidity +
@@ -186,11 +232,13 @@ export function scoreUniverse({ products, tickers, candleStats, limits = DEFAULT
           feeScore * weights.fee +
           volScore * weights.volatility +
           fundingScore * weights.funding +
-          historyScore * weights.history);
+          historyScore * weights.history +
+          profitScore * weights.profitability);
       row.passedGates = row.reasons.length === 0;
       row.eligible = row.passedGates;
       row.metrics.volSuitability = volScore;
       row.metrics.historyScore = historyScore;
+      row.metrics.profitabilityScore = profitScore;
     }
     return rows;
   };

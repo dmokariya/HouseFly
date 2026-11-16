@@ -215,3 +215,67 @@ test('gates list every failing condition', () => {
     assert.ok(gates.reasons.includes(reason), reason);
   }
 });
+
+test('funding is charged at each product funding interval with the correct sign', () => {
+  const makeSeries = (funding) => {
+    const s = series({ n: 330, triggerAt: 300 * HOUR, targetStopBar: 310 });
+    s.funding = funding;
+    return s;
+  };
+  const longTrades = simulateStrategy({
+    strategy: strategyFor(300 * HOUR),
+    symbol: 'BTCUSD',
+    marketType: 'perp',
+    product: { contract_value: '1', funding_interval_seconds: 28_800 },
+    ticker: {},
+    series: makeSeries([{ ts: 296 * HOUR, value: 1 }]),
+    model: model(),
+    risk,
+    startTs: 0,
+  });
+  assert.equal(longTrades.trades.length, 1);
+  const long = longTrades.trades[0];
+  assert.ok(long.funding_cost > 0, `long pays positive funding, got ${long.funding_cost}`);
+  const longNet =
+    long.gross_pnl - long.fees - long.spread_cost - long.slippage_cost - long.funding_cost;
+  assert.ok(Math.abs(long.net_pnl - longNet) < 1e-9);
+
+  const shortStrategy = {
+    ...strategyFor(300 * HOUR),
+    evaluate(ctx) {
+      const bar = ctx.candles['1h'].at(-1);
+      if (bar.ts !== 300 * HOUR) return { action: 'none', reason: 'no_setup' };
+      return { action: 'short', entry: 100, stop: 104, target: 80, rr: 2, features: {} };
+    },
+  };
+  const shortTrades = simulateStrategy({
+    strategy: shortStrategy,
+    symbol: 'BTCUSD',
+    marketType: 'perp',
+    product: { contract_value: '1', funding_interval_seconds: 28_800 },
+    ticker: {},
+    series: makeSeries([{ ts: 296 * HOUR, value: 1 }]),
+    model: model(),
+    risk,
+    startTs: 0,
+  });
+  assert.equal(shortTrades.trades.length, 1);
+  assert.ok(shortTrades.trades[0].funding_cost < 0, 'short receives positive funding');
+});
+
+test('funding accrues nothing when the series has no funding history', () => {
+  const s = series({ n: 330, triggerAt: 300 * HOUR, targetStopBar: 310 });
+  const result = simulateStrategy({
+    strategy: strategyFor(300 * HOUR),
+    symbol: 'BTCUSD',
+    marketType: 'perp',
+    product: { contract_value: '1', funding_interval_seconds: 28_800 },
+    ticker: {},
+    series: s,
+    model: model(),
+    risk,
+    startTs: 0,
+  });
+  assert.equal(result.trades.length, 1);
+  assert.equal(result.trades[0].funding_cost, 0);
+});

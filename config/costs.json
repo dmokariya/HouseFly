@@ -2,7 +2,7 @@
   "perp": {
     "spread_bps_fallback": 2.0,
     "slippage_bps": 1.0,
-    "funding_included": false
+    "funding_included": true
   },
   "spot": {
     "spread_bps_fallback": 15.0,
@@ -14,5 +14,6 @@
     "slippage_multiplier": 2.0
   },
   "latency_bars": 1,
-  "partial_fills": true
+  "partial_fills": true,
+  "funding_unit": "percent_per_interval"
 }

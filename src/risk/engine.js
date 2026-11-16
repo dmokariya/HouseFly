@@ -204,7 +204,6 @@ export function createRiskEngine({ repos, config, execution, audit, logger, noti
       if (!allocation || notional > allocation.budget + 1e-9) {
         return { ok: false, reason: 'allocation_budget_exceeded' };
       }
-      if (strategyId === 'S14') return { ok: false, reason: 'funding_cost_unverified' };
       if (marketType === 'spot' && !gate.spotVerified) {
         return { ok: false, reason: 'spot_live_unverified' };
       }

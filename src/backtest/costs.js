@@ -1,6 +1,6 @@
 /**
  * Cost and fill model shared by the backtest engine.
- * Funding is flagged as excluded until its unit is proven; it is never silently estimated.
+ * Funding uses the proven percent-per-interval unit and is never silently estimated.
  */
 export function createCostModel({ marketType, product, ticker, costs }) {
   const quotes = ticker && ticker.best_bid && ticker.best_ask ? ticker : null;
@@ -14,7 +14,7 @@ export function createCostModel({ marketType, product, ticker, costs }) {
     spreadBps: observedSpreadBps ?? fallback,
     slippageBps: costs[marketType]?.slippage_bps ?? 1,
     feeRate: Number(product?.taker_fee) || 0,
-    fundingIncluded: false,
+    fundingIncluded: marketType === 'perp' && Boolean(costs.perp?.funding_included),
     tdsModelled: marketType === 'spot' ? Boolean(costs.spot?.tds_modelled) : false,
     depth: quotes ? { bid: quotes.bid_size, ask: quotes.ask_size } : { bid: null, ask: null },
     costs,
@@ -45,6 +45,11 @@ export function liquidationPrice({ entry, side, leverage, maintenanceMarginRate 
   return entry * (1 + inverse - maintenanceMarginRate);
 }
 
-export function fundingCost() {
-  return { cost: 0, included: false, reason: 'funding_unit_unverified' };
+export function fundingCost({ notional, ratePercent, side, intervals = 1 }) {
+  const direction = side === 'long' ? 1 : -1;
+  return {
+    cost: notional * (ratePercent / 100) * direction * intervals,
+    included: true,
+    unit: 'percent_per_interval',
+  };
 }

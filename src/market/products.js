@@ -42,6 +42,8 @@ export function normalizeProduct(product, now = Date.now()) {
     initial_margin: String(product.initial_margin ?? ''),
     maintenance_margin: String(product.maintenance_margin ?? ''),
     max_leverage: null,
+    funding_interval_seconds: Number(product.product_specs?.rate_exchange_interval) || 28800,
+    funding_clamp_value: Number(product.product_specs?.funding_clamp_value) || null,
     tags_json: JSON.stringify(tags),
     tradeable: tradeable ? 1 : 0,
     updated_at: now,

@@ -1,6 +1,7 @@
 # HOUSEFLY
 
-**Status: v0.1.0 — M1–M11 complete. Paper operation accepted; live locked with the read-only key.**
+**Status: v0.1.0 — M1–M11 complete plus funding-aware backtests, universe profitability and
+full data visibility. Paper operation accepted; live locked with the read-only key.**
 
 HOUSEFLY is a local, single-process crypto trading application for **Delta Exchange India**.
 It trades **crypto perpetual futures and INR spot pairs**, runs at `http://127.0.0.1:5001`,
@@ -27,9 +28,8 @@ only what the user approved. All promotion, demotion, allocation, reconciliation
 backtesting, backup and notification work is automated, audited and visible.
 
 **Process control is exclusive to PowerStation.** launchd is configured with
-`RunAtLoad=false` and `KeepAlive=true`: only PowerStation bootstraps or boots out the
-job, and launchd restarts it only after a crash. No in-app action, script or watchdog can
-start or stop the process.
+`RunAtLoad=false` and `KeepAlive=false`: only PowerStation bootstraps or boots out the
+job. No in-app action, script or watchdog can start, stop or restart the process.
 
 ---
 
@@ -84,5 +84,8 @@ All planning questions are answered and recorded:
 - Delta first-party `FUNDING:`/`MARK:`/`OI:` history; L2/spread modelled
 - Spot TDS **not modelled**; warning shown
 
-**Implementation has not started.** Reply **“start implementation”** to begin M1. The full
-record is in [Decisions](docs/08-OPEN-QUESTIONS-AUTOMATION.md).
+**Implementation is complete for paper operation (M1–M11 plus the visibility, process-control,
+funding and universe-profitability follow-ups).** Live ordering remains locked pending a
+trading-permission key and explicit arming. The full decision record is in
+[Decisions](docs/08-OPEN-QUESTIONS-AUTOMATION.md); the build record is in the
+[implementation log](docs/09-IMPLEMENTATION-LOG.md).

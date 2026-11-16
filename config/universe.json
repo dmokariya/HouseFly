@@ -1,11 +1,12 @@
 {
   "weights": {
-    "liquidity": 0.35,
-    "spread": 0.2,
-    "fee": 0.15,
-    "volatility": 0.15,
-    "funding": 0.1,
-    "history": 0.05
+    "liquidity": 0.3,
+    "spread": 0.18,
+    "fee": 0.12,
+    "volatility": 0.14,
+    "funding": 0.08,
+    "history": 0.05,
+    "profitability": 0.13
   },
   "perp": {
     "max_eligible": 30,

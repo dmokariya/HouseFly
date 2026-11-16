@@ -321,3 +321,43 @@ test('AutoTrader opens one paper position per signal and never duplicates it', (
   assert.equal(second.opened, 0);
   assert.equal(ctx.repos.positions.openCount(), 1);
 });
+
+test('paper funding accrues at interval boundaries and settles to the wallet', (t) => {
+  const { ctx } = bootPaper(t);
+  const opened = ctx.broker.open({
+    symbol: 'BTCUSD',
+    side: 'long',
+    qty: 1000,
+    strategyId: 'S01',
+    signalId: 90,
+    stop: 95,
+    target: 110,
+  });
+  const intervalMs = 28_800_000;
+  const boundary = Math.floor(Date.now() / intervalMs) * intervalMs;
+  ctx.db
+    .prepare('UPDATE positions SET last_funding_ts = ? WHERE id = ?')
+    .run(boundary - 1_000, opened.position.id);
+  ctx.repos.market.upsertCandles([
+    {
+      symbol: 'FUNDING:BTCUSD',
+      resolution: '1h',
+      ts: boundary - 3_600_000,
+      open: 0.01,
+      high: 0.01,
+      low: 0.01,
+      close: 0.01,
+      volume: 0,
+    },
+  ]);
+  const before = ctx.repos.wallet.get('USD').available;
+  ctx.execution.manage();
+  const position = ctx.repos.positions.get(opened.position.id);
+  assert.ok(position.funding_paid > 0, `funding_paid=${position.funding_paid}`);
+  assert.ok(ctx.repos.wallet.get('USD').available < before);
+  assert.ok(position.last_funding_ts >= boundary);
+
+  const closed = ctx.broker.close(opened.position.id, { reason: 'test_close' });
+  assert.ok(closed.funding_paid > 0, 'closed trade keeps its funding record');
+  assert.ok(closed.net_pnl <= closed.gross_pnl);
+});

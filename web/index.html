@@ -165,6 +165,7 @@
                   <th>Funding</th>
                   <th>OI</th>
                   <th>ATR%</th>
+                  <th>BT exp%</th>
                   <th>Regime</th>
                   <th>Score</th>
                   <th>Eligible</th>
@@ -310,7 +311,7 @@
             <h2>Allocations</h2>
             <div class="market-table-wrap short">
               <table class="market-table small-table">
-                <thead><tr><th>Strategy</th><th>Regime</th><th>Type</th><th>Wallet</th><th>Budget</th><th>Weight</th><th>Score</th></tr></thead>
+                <thead><tr><th>Strategy</th><th>Regime</th><th>Type</th><th>Wallet</th><th>Budget</th><th>Weight</th><th>Score</th><th>Caps</th><th>Reason</th></tr></thead>
                 <tbody id="allocationRows"></tbody>
               </table>
             </div>
@@ -319,6 +320,11 @@
           <div class="panel-like">
             <h2>Promotions / demotions</h2>
             <ul id="promotionRows" class="audit"></ul>
+          </div>
+
+          <div class="panel-like">
+            <h2>Idle regime history</h2>
+            <ul id="idleHistory" class="audit"></ul>
           </div>
         </div>
       </section>

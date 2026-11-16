@@ -7,6 +7,22 @@ import { BrokerError } from '../execution/paper-broker.js';
 export function createExecutionService({ repos, broker, config, getQuote, connections, logger, notifier = null }) {
   const risk = config.riskLimits;
   let riskCheck = null;
+  const fundingCache = new Map();
+
+  function fundingRateFor(symbol, boundaryTs) {
+    let entry = fundingCache.get(symbol);
+    if (!entry || Date.now() - entry.at > 300_000) {
+      entry = { at: Date.now(), rows: repos.market.getCandles(`FUNDING:${symbol}`, '1h', 400) };
+      fundingCache.set(symbol, entry);
+    }
+    let rate = null;
+    for (const row of entry.rows) {
+      if (row.ts <= boundaryTs) rate = row.close;
+      else break;
+    }
+    if (rate === null) rate = repos.market.getTicker(symbol)?.funding_rate ?? null;
+    return rate;
+  }
 
   function walletEquity(marketType) {
     if (marketType === 'perp') {
@@ -133,6 +149,46 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
     for (const position of repos.positions.open()) {
       const quote = getQuote(position.symbol);
       if (!quote) continue;
+      const product = repos.market.getProduct(position.symbol);
+      if (position.mode === 'paper' && position.market_type === 'perp') {
+        const intervalMs = (Number(product?.funding_interval_seconds) || 28_800) * 1000;
+        let last = position.last_funding_ts || position.opened_at;
+        let boundary = Math.floor(last / intervalMs + 1) * intervalMs;
+        const now = Date.now();
+        while (boundary <= now) {
+          const rate = fundingRateFor(position.symbol, boundary);
+          if (rate !== null) {
+            const contractValue = Number(product?.contract_value) || 1;
+            const notional = position.qty * contractValue * quote.mid;
+            const direction = position.side === 'long' ? 1 : -1;
+            const cost = notional * (rate / 100) * direction;
+            if (cost > 0) {
+              const available = repos.wallet.get('USD')?.available || 0;
+              const charged = Math.min(cost, available);
+              if (charged > 0) {
+                repos.wallet.debit('USD', charged, {
+                  type: 'funding',
+                  refType: 'position',
+                  refId: position.id,
+                  note: `funding ${rate}%`,
+                });
+              }
+              repos.positions.addFunding(position.id, charged, boundary);
+            } else if (cost < 0) {
+              repos.wallet.credit('USD', -cost, {
+                type: 'funding',
+                refType: 'position',
+                refId: position.id,
+                note: `funding ${rate}%`,
+              });
+              repos.positions.addFunding(position.id, cost, boundary);
+            } else {
+              repos.positions.addFunding(position.id, 0, boundary);
+            }
+          }
+          boundary += intervalMs;
+        }
+      }
       const contractValue =
         position.market_type === 'perp'
           ? Number(repos.market.getProduct(position.symbol)?.contract_value) || 1

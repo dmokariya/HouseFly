@@ -377,6 +377,7 @@ export function createEdgeService({ repos, config, logger, notifier = null }) {
     return {
       cells: [...byCell.values()].sort((a, b) => b.score - a.score),
       idle: repos.edge.latestIdle(),
+      idleHistory: repos.edge.idleHistory(40),
       allocations: repos.edge.latestAllocations(),
       promotions: repos.edge.promotions(50),
       lastRun: repos.market.getSyncState('edge:last_run'),

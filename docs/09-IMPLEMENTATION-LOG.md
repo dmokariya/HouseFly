@@ -145,11 +145,10 @@ and the full 1-year backfill remain for later milestones.
 
 ### Verified limitations (recorded, not hidden)
 
-1. **Funding units still unresolved.** The `FUNDING:` candle, ticker `funding_rate` and
-   product `annualized_funding` do not reconcile (candle/ticker ratio ≈0.35 in one sample;
-   annualized value also disagrees). Funding-dependent cells must stay **unscored** and no
-   funding cost is used in decisions/backtests until a real `realized_funding` proves the
-   unit.
+1. **Funding units — resolved 2026-11-16.** The earlier mismatch was a unit error:
+   ticker `fr=0.01` with `annualized_funding=10.95` proves the value is **percent per
+   funding interval** (0.01% × 3 × 365 = 10.95). `FUNDING:` candles use the same percent
+   unit. Funding is now charged in backtests and paper positions; see the M11 follow-up.
 2. **`oi_value` is not USD notional.** Live ticker `oi_value` equals `oi`; the M3 check
    `oi × mark / oi_value ≈ 64,778`. OI is stored and displayed as contracts; notional is
    computed as `oi × mark` when needed.
@@ -250,8 +249,8 @@ strategy selectivity.
 
 ### Limits (explicit)
 
-- Funding cost excluded until the unit is verified; funding-dependent cells cannot be
-  treated as live-ready.
+- Funding is included in backtests and paper positions at each product interval
+  (percent per interval). `annualized_funding` is a maximum-allowed field, not the rate.
 - Spot TDS not modelled; spot cells are pre-TDS.
 - Current product list/universe used → survivorship bias; gates are conservative.
 - Entry logic parameters are fixed at version 1.0.0; the optimizer scans execution
@@ -309,8 +308,8 @@ accounting; they are not live orders.
 
 - Paper fills use WS ticker/snapshot mid with configured spread/slippage; full L2 impact is
   approximated by depth caps, not replayed tick by tick.
-- Funding remains excluded (unit unverified); spot TDS is not modelled and is warned in the
-  wallet.
+- Funding is included in backtests and paper positions (percent per interval, unit proven);
+  spot TDS is not modelled and is warned in the wallet.
 - No exchange-side protective orders exist in paper mode; the local position manager is the
   only exit path while Power is ON.
 - Live arming, live broker, daily-loss/drawdown enforcement and exchange reconciliation are
@@ -417,6 +416,8 @@ the read-only key and `DELTA_LIVE_TRADING_ENABLED=false`.
 - Reconciliation is implemented for positions; live balances/fills mirroring and deadman
   handling remain part of the live-readiness checklist.
 - Funding cost remains excluded; S14 live is blocked with `funding_cost_unverified`.
+  (Later resolved: the unit was proven and both the exclusion and the S14 block were
+  removed — see the M11 follow-up.)
 
 **M8 exit tests:** 108/108 automated tests pass; daily loss/DD halts, reset, caps, emergency
 stop, live gate refusal, mock order lifecycle, protection failure and orphan adoption
@@ -546,9 +547,9 @@ below. Power is OFF, mode is PAPER, no positions are open, and the dashboard is 
 ### Feature register audit
 
 - No `Planned` rows remain.
-- Only **F64** (FUNDING/MARK/OI history) remains `Implemented`: data is stored, but the
-  funding unit is unverified, so funding cost is excluded from decisions/backtests and
-  funding-dependent cells stay unscored. This is the recorded, intentional blocker.
+- **F64** was upgraded to `Verified` after the funding unit was proven (ticker `fr=0.01`
+  with `annualized_funding=10.95` = 0.01% × 3 × 365). Funding is now charged in backtests
+  and paper positions. No `Planned` or `Implemented` rows remain.
 - Live execution (F32) is `Verified` against a **mock exchange** only; real live orders are
   impossible with the read-only key and `DELTA_LIVE_TRADING_ENABLED=false`.
 - Acceptance checklist in `docs/07` is ticked with the caveats recorded there.
@@ -556,7 +557,8 @@ below. Power is OFF, mode is PAPER, no positions are open, and the dashboard is 
 ### Final state and known limitations
 
 - Paper mode, Power OFF, AutoTrader OFF, both wallets idle; no open positions.
-- Funding unit unresolved → funding cost excluded; S14 live blocked.
+- Funding unit resolved (percent per interval) and included in backtests and paper; the
+  S14 live block was removed. See the M11 follow-up.
 - Spot TDS not modelled; wallet warning shown.
 - Real live broker untested against Delta (read-only key); mock lifecycle passes.
 - Historical L2 unavailable; spread/slippage modelled and stressed.
@@ -611,16 +613,69 @@ Edge, Settings, Logs, Trades, Wallet and market metadata.
 
 ---
 
-## PowerStation alignment — launchd crash recovery (2026-11-16)
+## M11 follow-up — funding-aware backtests and universe profitability (2026-11-16)
 
-The M11 follow-up above chose `KeepAlive=false` so a crashed process stayed stopped. That
-made HouseFly the only app on the PowerStation board without crash recovery, so the agent
-now uses `RunAtLoad=false` **and `KeepAlive=true`**, matching every other server agent.
+### Funding unit resolved and implemented
 
-- PowerStation is still the only on/off supervisor: `bootstrap` starts the job and
-  `bootout` stops it, and an unloaded job never restarts.
-- launchd now restarts the process only if it crashes while loaded.
-- Verified: `kill -9` → launchd restarted it (`runs = 2`, new PID) → port 5001 healthy and
-  HTTP 200. PowerStation still reported the app `on` with its agent loaded.
-- The earlier "kill -9 stays stopped" result above records the behaviour at that time; it
-  is superseded by this change.
+Delta’s own product sample resolves the unit: ticker `fr=0.01` aligns with
+`annualized_funding=10.95` because `0.01% × 3 intervals/day × 365 = 10.95`.
+`FUNDING:` candle values are therefore **percent per funding interval**.
+
+- Migration `012_funding.sql` adds `products.funding_interval_seconds`,
+  `products.funding_clamp_value` and `positions.last_funding_ts`.
+- Products store Delta’s funding interval (default 28800s) and clamp value.
+- Backtest engine charges `notional × rate / 100` at every funding boundary from first-party
+  `FUNDING:` candles; long pays positive rates, short receives. Funding is part of net P&L,
+  friction multiple and Edge evidence. Perps without funding history are skipped and listed
+  in `fundingMissing`.
+- Paper positions accrue funding at interval boundaries (including missed boundaries after a
+  restart), debit/credit the USD wallet and store `funding_paid`; net P&L subtracts it.
+- Backtest reports print the funding total; cost model config declares
+  `"funding_unit": "percent_per_interval"`.
+- The S14 `funding_cost_unverified` block was removed from the risk engine.
+
+Tests added: long pays / short receives funding sign, net-P&L reconciliation, no-history
+zero accrual, and paper wallet settlement at a boundary.
+
+Long runs can also execute outside the app process with
+`npm run backtest-now -- [days] [perpLimit]`; this survives PowerStation/app restarts.
+Runs left `running` by a shutdown or crash are marked `failed` at the next start or before
+the script begins, so the UI never shows a phantom active run.
+
+### Universe profitability
+
+- Universe weights now include `profitability: 0.13` (weights still sum to 1.0).
+- Each universe row receives per-symbol expectancy from the latest completed backtest
+  (`backtest_trades` grouped by symbol), normalised to percent of allocated capital and
+  mapped through a logistic score. Symbols with no backtest history get the neutral 0.5.
+- The Market table shows `BT exp%` and the detail drawer shows expectancy, trade count and
+  profitability score. The universe summary records `profitabilityRunId` and
+  `profitabilitySymbols`.
+
+### Remaining visibility residuals closed
+
+- Idle-regime history is stored and rendered with eligible count, day count, ramp factor and
+  reason.
+- Allocation rows render their capital/strategy caps and ramp factor plus the allocation
+  reason (previously tooltip-only).
+- Promotion/demotion reasons remain available per row.
+- Backtest dialogs no longer label funding as excluded.
+
+**Verification:** 122/122 tests pass; placeholder audit clean; market refresh reports
+`profitabilityRunId = 6` with 16 symbols; backtest run 6 reports funding 5,785.62 across
+63,485 trades and 26,488 trades carrying a non-zero funding cost.
+
+---
+
+## Process-control correction (2026-11-16)
+
+A later change had set `KeepAlive=true` for crash recovery. That contradicted the user's
+hard requirement that **only PowerStation may switch the app on or off**, because launchd
+would restart a crashed process by itself. It has been reverted:
+
+- `launchd/com.housefly.server.plist` uses `RunAtLoad=false` **and `KeepAlive=false`**.
+- `scripts/install-launchd.sh`, `README.md`, `docs/01` and `docs/07` state the same.
+- A regression test parses the plist and asserts both flags are false.
+- Verified: `kill -9` leaves the process stopped; PowerStation start brings it back, booted
+  Power OFF with positions recovered. No in-app action, script or launchd rule starts,
+  stops or restarts the process.

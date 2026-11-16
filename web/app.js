@@ -513,6 +513,9 @@ function renderMarket() {
       row.market_type === 'perp' ? fixed(row.metrics?.fundingBpsPer8h, 2) : '—',
       compactNumber(row.ticker?.oi),
       fixed(row.metrics?.atrPct, 2),
+      row.metrics?.expectancyPct === null || row.metrics?.expectancyPct === undefined
+        ? '—'
+        : `${row.metrics.expectancyPct >= 0 ? '+' : ''}${fixed(row.metrics.expectancyPct, 3)}`,
       row.regime ? `${row.regime.regime} ${(row.regime.confidence * 100).toFixed(0)}%` : '—',
       fixed(row.score, 1),
       row.eligible ? 'YES' : 'no',
@@ -523,7 +526,10 @@ function renderMarket() {
       if (index === 3 && change !== null && change !== undefined) {
         td.className = change >= 0 ? 'pos' : 'neg';
       }
-      if (index === 12) {
+      if (index === 10 && row.metrics?.expectancyPct !== null && row.metrics?.expectancyPct !== undefined) {
+        td.className = row.metrics.expectancyPct >= 0 ? 'pos' : 'neg';
+      }
+      if (index === 13) {
         td.innerHTML = `<span class="pill ${row.eligible ? 'pill-yes' : 'pill-no'}">${row.eligible ? 'eligible' : 'gated'}</span>`;
       }
       tr.appendChild(td);
@@ -538,7 +544,7 @@ function renderMarket() {
   if (!filtered.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 13;
+    td.colSpan = 14;
     td.className = 'hint';
     td.textContent = 'No universe rows yet. Turn the Engine ON and press Refresh market, or run a backfill.';
     tr.appendChild(td);
@@ -583,6 +589,13 @@ async function renderMarketDetail(row) {
     ['History', `${row.metrics?.historyDays ?? 0} days`],
     ['Depth (universe)', compactNumber(row.metrics?.depthUsd ?? row.metrics?.depthInr)],
     ['Vol suitability', row.metrics?.volSuitability === undefined ? '—' : fixed(row.metrics.volSuitability, 3)],
+    [
+      'Backtest expectancy',
+      row.metrics?.expectancyPct === null || row.metrics?.expectancyPct === undefined
+        ? 'no backtest trades'
+        : `${row.metrics.expectancyPct >= 0 ? '+' : ''}${fixed(row.metrics.expectancyPct, 3)}% / trade over ${row.metrics.profitTrades} trades`,
+    ],
+    ['Profitability score', row.metrics?.profitabilityScore === undefined ? '—' : fixed(row.metrics.profitabilityScore, 3)],
     ['Tick / contract', `${row.product?.tickSize ?? '—'} / ${row.product?.contractValue ?? '—'}`],
     ['Initial / maint. margin', `${row.product?.initialMargin ?? '—'} / ${row.product?.maintenanceMargin ?? '—'}`],
     ['Score', fixed(row.score, 1)],
@@ -1016,7 +1029,10 @@ function renderBacktestRuns() {
     title.textContent = `#${run.id} · ${run.status}`;
     const meta = document.createElement('small');
     const summary = run.summary || {};
-    meta.textContent = `${summary.trades ?? '—'} trades · ${summary.liveEligible ?? '—'} eligible`;
+    const funding = summary.fundingIncluded
+      ? `funding included${summary.fundingMissing?.length ? ` · ${summary.fundingMissing.length} skipped` : ''}`
+      : 'funding excluded';
+    meta.textContent = `${summary.trades ?? '—'} trades · ${summary.liveEligible ?? '—'} eligible · ${funding}`;
     button.append(title, meta);
     button.title = JSON.stringify(run.options || {});
     button.addEventListener('click', () => selectBacktestRun(run.id));
@@ -1109,7 +1125,7 @@ async function openBacktestCellDetails(cell) {
       ['Fees', money(cell.fees, '$')],
       ['Spread', money(cell.spread_cost, '$')],
       ['Slippage', money(cell.slippage_cost, '$')],
-      ['Funding', `${money(cell.funding_cost, '$')} (excluded)`],
+      ['Funding', money(cell.funding_cost, '$')],
       ['Net P&L', money(cell.net_pnl, cell.market_type === 'spot' ? '₹' : '$')],
       ['Profit factor', fixed(cell.profit_factor, 2)],
       ['Expectancy', fixed(cell.expectancy, 2)],
@@ -1378,9 +1394,19 @@ function renderEdge() {
 
   const allocations = $('allocationRows');
   allocations.textContent = '';
-    for (const row of data.allocations || []) {
+  for (const row of data.allocations || []) {
     const tr = document.createElement('tr');
-    tr.title = JSON.stringify({ caps: row.caps_json, reason: row.reason });
+    let caps = row.caps_json;
+    if (typeof caps === 'string') {
+      try {
+        caps = JSON.parse(caps);
+      } catch {
+        caps = null;
+      }
+    }
+    const capsText = caps
+      ? `cap ${(Number(caps.max_capital_allocation_pct) * 100).toFixed(0)}% · strat ${(Number(caps.max_strategy_allocation_pct) * 100).toFixed(0)}% · ramp ${Number(caps.ramp_factor).toFixed(2)}`
+      : '—';
     for (const value of [
       row.strategy_id,
       row.regime,
@@ -1389,6 +1415,8 @@ function renderEdge() {
       money(row.budget, row.wallet === 'spot' ? '₹' : '$'),
       `${(Number(row.weight) * 100).toFixed(1)}%`,
       Number(row.edge_score).toFixed(1),
+      capsText,
+      row.reason || '—',
     ]) {
       const td = document.createElement('td');
       td.textContent = value;
@@ -1399,11 +1427,36 @@ function renderEdge() {
   if (!(data.allocations || []).length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 7;
+    td.colSpan = 9;
     td.className = 'hint';
     td.textContent = 'No live allocation: Idle Capital.';
     tr.appendChild(td);
     allocations.appendChild(tr);
+  }
+
+  const idleHistory = $('idleHistory');
+  if (idleHistory) {
+    idleHistory.textContent = '';
+    for (const row of data.idleHistory || []) {
+      const li = document.createElement('li');
+      const time = document.createElement('span');
+      time.className = 'a-time';
+      time.textContent = istDateTime.format(new Date(row.ts));
+      const text = document.createElement('span');
+      text.className = 'a-action';
+      const detail = row.details || {};
+      text.textContent = `${row.wallet} · ${row.active ? 'IDLE' : 'active'} · ${row.reason || '—'} · eligible ${detail.eligible ?? 0}/${detail.total ?? 0} · days ${detail.daysEligible ?? 0}${detail.rampRemaining ? ` · ramp ${detail.rampRemaining}` : ''}`;
+      const actor = document.createElement('span');
+      actor.className = 'a-actor';
+      actor.textContent = detail.rampFactor === undefined ? '' : `ramp ×${Number(detail.rampFactor).toFixed(2)}`;
+      li.append(time, text, actor);
+      idleHistory.appendChild(li);
+    }
+    if (!(data.idleHistory || []).length) {
+      const li = document.createElement('li');
+      li.textContent = 'No idle-regime history yet.';
+      idleHistory.appendChild(li);
+    }
   }
 
   const promotions = $('promotionRows');

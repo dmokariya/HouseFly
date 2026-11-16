@@ -28,7 +28,7 @@ export const s14 = defineStrategy({
       fundingLast: fundingValue,
       ema20,
       atr: atrValue,
-      fundingUnitUnverified: true,
+      fundingUnit: 'percent_per_interval',
     };
 
     if (z >= 2 && bar.close > ema20 + atrValue) {

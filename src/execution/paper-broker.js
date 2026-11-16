@@ -151,6 +151,7 @@ export function createPaperBroker({ db, repos, config, getQuote, logger }) {
       spread_cost: qty * contractValue * Math.max(0, (quote.ask - quote.bid) / 2),
       slippage_cost: qty * contractValue * price * (slippageBps / 10_000),
       last_price: price,
+      last_funding_ts: now,
       updated_at: now,
     });
 
@@ -184,7 +185,7 @@ export function createPaperBroker({ db, repos, config, getQuote, logger }) {
       position.side === 'long'
         ? (price - position.entry_price) * position.qty * contractValue
         : (position.entry_price - price) * position.qty * contractValue;
-    const net = gross - fee - (position.fees_entry || 0);
+    const net = gross - fee - (position.fees_entry || 0) - (position.funding_paid || 0);
 
     const now = Date.now();
     const clientOrderId = `hf-${now.toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
@@ -236,7 +237,7 @@ export function createPaperBroker({ db, repos, config, getQuote, logger }) {
       feesExit: fee,
       grossPnl: gross,
       netPnl: net,
-      fundingPaid: 0,
+      fundingPaid: position.funding_paid || 0,
       closedAt: now,
       spreadCost: (position.spread_cost || 0) + position.qty * contractValue * Math.max(0, (quote.ask - quote.bid) / 2),
       slippageCost: (position.slippage_cost || 0) + position.qty * contractValue * price * (slippageBps / 10_000),

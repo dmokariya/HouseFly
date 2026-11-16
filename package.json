@@ -15,6 +15,7 @@
     "approve-risk": "node scripts/approve-risk-limits.js",
     "verify-delta": "node scripts/verify-delta.js",
     "backup-now": "node scripts/backup-now.js",
+    "backtest-now": "node scripts/backtest-now.js",
     "audit": "node scripts/audit-placeholders.js"
   },
   "dependencies": {

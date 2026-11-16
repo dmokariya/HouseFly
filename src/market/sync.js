@@ -85,10 +85,32 @@ export function createMarketSync({ client, repos, logger, universeLimits = DEFAU
     return stats;
   }
 
+  function profitabilityFromLatestBacktest() {
+    const run = repos.backtest.latestCompleted();
+    if (!run) return { map: new Map(), runId: null };
+    const rows = repos.backtest.symbolPerformance(run.id);
+    const map = new Map();
+    for (const row of rows) {
+      map.set(row.symbol, {
+        trades: row.trades,
+        net_pnl: row.net_pnl,
+        expectancy: row.expectancy,
+      });
+    }
+    return { map, runId: run.id };
+  }
+
   function recomputeUniverse() {
     const products = db.tradeableProducts();
     const tickers = new Map(db.listTickers().map((ticker) => [ticker.symbol, ticker]));
-    const rows = scoreUniverse({ products, tickers, candleStats: candleStats(), limits: universeLimits });
+    const profit = profitabilityFromLatestBacktest();
+    const rows = scoreUniverse({
+      products,
+      tickers,
+      candleStats: candleStats(),
+      profitability: profit.map,
+      limits: universeLimits,
+    });
     const ts = Date.now();
     db.saveUniverse(ts, rows);
     const eligible = rows.filter((row) => row.eligible);
@@ -98,6 +120,8 @@ export function createMarketSync({ client, repos, logger, universeLimits = DEFAU
       eligible: eligible.length,
       perpsEligible: eligible.filter((row) => row.market_type === 'perp').length,
       spotEligible: eligible.filter((row) => row.market_type === 'spot').length,
+      profitabilityRunId: profit.runId,
+      profitabilitySymbols: profit.map.size,
     };
     db.setSyncState(UNIVERSE_SYNC_KEY, summary);
     return summary;

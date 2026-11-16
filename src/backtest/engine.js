@@ -32,6 +32,23 @@ function latestRegime(regimes, ts) {
   return null;
 }
 
+function fundingRateAt(funding, ts) {
+  if (!funding || !funding.length) return null;
+  let low = 0;
+  let high = funding.length - 1;
+  let answer = -1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (funding[mid].ts <= ts) {
+      answer = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return answer >= 0 ? funding[answer].value : null;
+}
+
 function latestSnapshot(snapshots, ts) {
   if (!snapshots || !snapshots.length) return null;
   let low = 0;
@@ -52,7 +69,8 @@ function latestSnapshot(snapshots, ts) {
 /**
  * Replays one strategy over one symbol. Entry is at the next bar open (latency), exits are
  * conservative (stop before target when both are touched in the same bar), and every cost
- * is recorded separately. Funding is deliberately excluded until its unit is verified.
+ * is recorded separately. Funding is charged at each product funding interval from the
+ * first-party `FUNDING:` series, whose values are percent per interval.
  */
 export function simulateStrategy({
   strategy,
@@ -108,7 +126,7 @@ export function simulateStrategy({
     const fees = (entryCosts.fill + exitFillPrice) * position.qty * contractValue * model.feeRate;
     const spreadCost = (entryCosts.spreadPerUnit + exitSpread) * position.qty * contractValue;
     const slippageCost = (entryCosts.slipPerUnit + exitSlip) * position.qty * contractValue;
-    const funding = 0;
+    const funding = position.fundingCost || 0;
     const net = gross - fees - spreadCost - slippageCost - funding;
     const regimeValue = position.regime || 'UNKNOWN';
     trades.push({
@@ -194,6 +212,11 @@ export function simulateStrategy({
             atrAtEntry: atrPrimary[i] ?? stopDist,
             liq,
             regime: pending.regime || 'UNKNOWN',
+            fundingCost: 0,
+            fundingEvents: 0,
+            lastFundingTs: bar.ts,
+            fundingIntervalMs:
+              (Number(product.funding_interval_seconds) || 28_800) * 1000,
           };
           pending = null;
         }
@@ -201,6 +224,21 @@ export function simulateStrategy({
     }
 
     if (position) {
+      if (marketType === 'perp' && series.funding?.length) {
+        const interval = position.fundingIntervalMs;
+        let boundary = Math.floor(position.lastFundingTs / interval + 1) * interval;
+        while (boundary <= bar.ts) {
+          const rate = fundingRateAt(series.funding, boundary);
+          if (rate !== null) {
+            const notional = position.qty * contractValue * (bar.close || position.entryRaw);
+            const direction = position.side === 'long' ? 1 : -1;
+            position.fundingCost += notional * (rate / 100) * direction;
+            position.fundingEvents += 1;
+          }
+          position.lastFundingTs = boundary;
+          boundary += interval;
+        }
+      }
       const long = position.side === 'long';
       const favorable = long ? bar.high : bar.low;
       const adverse = long ? bar.low : bar.high;

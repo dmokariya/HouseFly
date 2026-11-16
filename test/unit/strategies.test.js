@@ -101,7 +101,7 @@ test('funding fade needs an extreme funding z-score and price extension', () => 
   const ctx = context({ candles: { ...context().candles, '1h': rows }, funding });
   const signal = getStrategy('S14').evaluate(ctx);
   assert.equal(signal.action, 'short');
-  assert.equal(signal.features.fundingUnitUnverified, true);
+  assert.equal(signal.features.fundingUnit, 'percent_per_interval');
 });
 
 test('candidate filter enforces regime, market type, spot long-only and duplicates', () => {

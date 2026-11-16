@@ -3,11 +3,11 @@ export function createPositionsRepository(db) {
     INSERT INTO positions (
       mode, market_type, symbol, status, opened_at, strategy_id, signal_id, side, qty,
       entry_price, notional, margin, leverage, stop, target, liquidation, regime,
-      time_stop_hours, fees_entry, spread_cost, slippage_cost, last_price, updated_at
+      time_stop_hours, fees_entry, spread_cost, slippage_cost, last_price, last_funding_ts, updated_at
     ) VALUES (
       @mode, @market_type, @symbol, 'open', @opened_at, @strategy_id, @signal_id, @side, @qty,
       @entry_price, @notional, @margin, @leverage, @stop, @target, @liquidation, @regime,
-      @time_stop_hours, @fees_entry, @spread_cost, @slippage_cost, @last_price, @updated_at
+      @time_stop_hours, @fees_entry, @spread_cost, @slippage_cost, @last_price, @last_funding_ts, @updated_at
     )
   `);
   const markStmt = db.prepare(
@@ -36,9 +36,18 @@ export function createPositionsRepository(db) {
   );
   const manualStmt = db.prepare('UPDATE positions SET manual = ? WHERE id = ?');
   const breakStmt = db.prepare('UPDATE positions SET break_session_id = ? WHERE id = ?');
+  const fundingStmt = db.prepare(
+    'UPDATE positions SET funding_paid = COALESCE(funding_paid, 0) + ?, last_funding_ts = ?, updated_at = ? WHERE id = ?',
+  );
 
   return {
-    create: (row) => Number(insertStmt.run(row).lastInsertRowid),
+    create: (row) =>
+      Number(
+        insertStmt.run({
+          ...row,
+          last_funding_ts: row.last_funding_ts ?? row.opened_at ?? Date.now(),
+        }).lastInsertRowid,
+      ),
     mark: (id, { lastPrice, mfePct, maePct }) => markStmt.run(lastPrice, mfePct, maePct, Date.now(), id),
     close: (id, { exitPrice, exitReason, feesExit, grossPnl, netPnl, fundingPaid = 0, spreadCost = 0, slippageCost = 0, closedAt = Date.now() }) =>
       closeStmt.run(
@@ -65,5 +74,6 @@ export function createPositionsRepository(db) {
     openForStrategy: (strategyId, symbol) => openForStrategyStmt.get(strategyId, symbol) || null,
     setManual: (id, manual) => manualStmt.run(manual ? 1 : 0, id),
     setBreakSession: (id, sessionId) => breakStmt.run(sessionId, id),
+    addFunding: (id, amount, boundaryTs) => fundingStmt.run(amount, boundaryTs, Date.now(), id),
   };
 }

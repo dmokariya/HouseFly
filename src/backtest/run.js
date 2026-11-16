@@ -113,7 +113,7 @@ function buildReport({ options, symbols, cells, trades, summary, folds }) {
   lines.push('- Latency: entry at the next bar open; stop-first when a bar touches stop and target.');
   lines.push('- Partial fills: capped at displayed L1 depth.');
   lines.push('- Liquidation: perps only; trades whose stop sits inside the liquidation buffer are rejected.');
-  lines.push('- **Funding excluded** until the funding unit is proven against a real funding transaction.');
+  lines.push('- **Funding included** from Delta first-party `FUNDING:` candles: values are percent per funding interval, converted to a fraction and charged at each product interval (long pays positive funding; short receives).');
   lines.push('- Spot TDS not modelled (user decision). Spot is long-only.');
   lines.push('- Current product list and current universe are used (survivorship bias); gates are conservative.');
   lines.push('');
@@ -154,11 +154,11 @@ function buildReport({ options, symbols, cells, trades, summary, folds }) {
   lines.push('');
   lines.push('## Strategy summary');
   lines.push('');
-  lines.push('| Strategy | Trades | Trades/day | Win% | Payoff | Stop% | Quick-stop% | Net | Expectancy | Fees | Spread | Slippage |');
-  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+  lines.push('| Strategy | Trades | Trades/day | Win% | Payoff | Stop% | Quick-stop% | Net | Expectancy | Fees | Spread | Slippage | Funding |');
+  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   for (const row of summary.strategyStats) {
     lines.push(
-      `| ${row.strategy_id} | ${row.trades} | ${row.tradesPerDay === null ? '—' : row.tradesPerDay.toFixed(2)} | ${row.winRate === null ? '—' : (row.winRate * 100).toFixed(1)} | ${row.payoff === null ? '—' : row.payoff.toFixed(2)} | ${row.stopRate === null ? '—' : (row.stopRate * 100).toFixed(1)} | ${row.quickStopRate === null ? '—' : (row.quickStopRate * 100).toFixed(1)} | ${row.netPnl === null ? '—' : row.netPnl.toFixed(2)} | ${row.expectancy === null ? '—' : row.expectancy.toFixed(2)} | ${row.fees === null ? '—' : row.fees.toFixed(2)} | ${row.spreadCost === null ? '—' : row.spreadCost.toFixed(2)} | ${row.slippageCost === null ? '—' : row.slippageCost.toFixed(2)} |`,
+      `| ${row.strategy_id} | ${row.trades} | ${row.tradesPerDay === null ? '—' : row.tradesPerDay.toFixed(2)} | ${row.winRate === null ? '—' : (row.winRate * 100).toFixed(1)} | ${row.payoff === null ? '—' : row.payoff.toFixed(2)} | ${row.stopRate === null ? '—' : (row.stopRate * 100).toFixed(1)} | ${row.quickStopRate === null ? '—' : (row.quickStopRate * 100).toFixed(1)} | ${row.netPnl === null ? '—' : row.netPnl.toFixed(2)} | ${row.expectancy === null ? '—' : row.expectancy.toFixed(2)} | ${row.fees === null ? '—' : row.fees.toFixed(2)} | ${row.spreadCost === null ? '—' : row.spreadCost.toFixed(2)} | ${row.slippageCost === null ? '—' : row.slippageCost.toFixed(2)} | ${row.fundingCost === null ? '—' : row.fundingCost.toFixed(2)} |`,
     );
   }
   lines.push('');
@@ -169,16 +169,17 @@ function buildReport({ options, symbols, cells, trades, summary, folds }) {
       fees: acc.fees + trade.fees,
       spread: acc.spread + trade.spread_cost,
       slippage: acc.slippage + trade.slippage_cost,
+      funding: acc.funding + (trade.funding_cost || 0),
       gross: acc.gross + trade.gross_pnl,
       net: acc.net + trade.net_pnl,
     }),
-    { fees: 0, spread: 0, slippage: 0, gross: 0, net: 0 },
+    { fees: 0, spread: 0, slippage: 0, funding: 0, gross: 0, net: 0 },
   );
   lines.push(`- Gross P&L: ${totals.gross.toFixed(2)}`);
   lines.push(`- Fees: ${totals.fees.toFixed(2)}`);
   lines.push(`- Spread: ${totals.spread.toFixed(2)}`);
   lines.push(`- Slippage: ${totals.slippage.toFixed(2)}`);
-  lines.push(`- Funding: 0.00 (excluded, unit unverified)`);
+  lines.push(`- Funding: ${totals.funding.toFixed(2)} (percent per interval)`);
   lines.push(`- Net P&L: ${totals.net.toFixed(2)}`);
   lines.push('');
   lines.push('## Signal rejections');
@@ -233,7 +234,7 @@ function buildReport({ options, symbols, cells, trades, summary, folds }) {
   lines.push('- Quick-stop% is the share of stop-outs closed within 3 hours; use it as a false-breakout proxy, not a label.');
   lines.push('- No strategy is promoted by this report. Promotion is an Edge Score decision in M7.');
   lines.push('- A single trade cannot change a verdict.');
-  lines.push('- Funding and TDS gaps are explicit; cells relying on them must not be treated as live-ready.');
+  lines.push('- Funding is included from first-party funding candles; spot TDS is still not modelled and is shown as a warning only.');
   lines.push('- Past simulation is not a guarantee of future profit.');
   return lines.join('\n');
 }
@@ -376,10 +377,15 @@ export function runBacktest({ rootDir, options = {}, onProgress = null }) {
 
   const seriesBySymbol = new Map();
   const selected = [];
+  const fundingMissing = [];
   for (const product of selectedProducts) {
     const series = loadSeries(db, product.symbol);
     if (!series) continue;
     if (series.candles['1h'].length < 300) continue;
+    if (product.market_type === 'perp' && (!series.funding || !series.funding.length)) {
+      fundingMissing.push(product.symbol);
+      continue;
+    }
     seriesBySymbol.set(product.symbol, series);
     selected.push(product);
   }
@@ -495,6 +501,7 @@ export function runBacktest({ rootDir, options = {}, onProgress = null }) {
       fees: metrics.fees,
       spreadCost: metrics.spreadCost,
       slippageCost: metrics.slippageCost,
+      fundingCost: metrics.fundingCost,
     };
   });
 
@@ -527,8 +534,9 @@ export function runBacktest({ rootDir, options = {}, onProgress = null }) {
     cells: cells.length,
     liveEligible: cells.filter((cell) => !cell.gated).length,
     rejections,
-    fundingIncluded: false,
-    fundingExcludedReason: 'funding_unit_unverified',
+    fundingIncluded: true,
+    fundingUnit: 'percent_per_interval',
+    fundingMissing,
     strategyStats,
     optimization,
   };

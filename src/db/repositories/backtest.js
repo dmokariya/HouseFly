@@ -59,6 +59,16 @@ export function createBacktestRepository(db) {
   const listTradesStmt = db.prepare(
     'SELECT * FROM backtest_trades WHERE run_id = ? ORDER BY entry_ts DESC LIMIT ?',
   );
+  const failRunningStmt = db.prepare(
+    "UPDATE backtest_runs SET status = 'failed', error = ?, finished_at = ? WHERE status = 'running'",
+  );
+  const latestCompletedStmt = db.prepare(
+    "SELECT id, finished_at FROM backtest_runs WHERE status = 'complete' ORDER BY id DESC LIMIT 1",
+  );
+  const symbolPerformanceStmt = db.prepare(`
+    SELECT symbol, market_type, COUNT(*) AS trades, SUM(net_pnl) AS net_pnl, AVG(net_pnl) AS expectancy
+    FROM backtest_trades WHERE run_id = ? GROUP BY symbol, market_type
+  `);
 
   return {
     createRun: (options) => {
@@ -96,5 +106,8 @@ export function createBacktestRepository(db) {
     listTrades: (runId, limit = 2000) => listTradesStmt.all(runId, limit),
     tradesForCell: (runId, strategyId, regime, marketType, limit = 300) =>
       tradesCellStmt.all(runId, strategyId, regime, marketType, Math.max(1, Math.min(1000, limit))),
+    latestCompleted: () => latestCompletedStmt.get() || null,
+    symbolPerformance: (runId) => symbolPerformanceStmt.all(runId),
+    failRunning: (error) => failRunningStmt.run(error, Date.now()),
   };
 }

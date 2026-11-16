@@ -187,12 +187,11 @@ quota; egress pinned and matched; Explorer lists all 50 operations and executes 
 1,492 products stored; 200 crypto perps + 4 spot tradeable; 46 xStock excluded; 34-symbol
 90-day backfill = 540,309 candles; 204 universe rows with reasons; 11 perps eligible;
 regimes stored per closed 1h bar; Market tab renders live data. Spot correctly stays gated
-(thin INR books). Funding units remain unproven, so funding-dependent cells stay unscored.
+(thin INR books). Funding units were later proven and funding is now included in backtests (see the M11 follow-up).
 
 - Tests: candle pagination, history prefixes, no lookahead, regime boundaries, universe
   reasons, xStock exclusion, spot long-only, stale data handling, **funding-unit
-  cross-check (FUNDING candle vs ticker `funding_rate` vs `annualized_funding`) — hard
-  blocker before any cost model uses funding**, `oi × mark ≈ oi_value` sanity check.
+  regression check (FUNDING candle vs ticker `funding_rate` vs `annualized_funding`)**, `oi × mark ≈ oi_value` sanity check.
 - Exit: Market tab shows live data, spot/perp split and regime history; universe updates
   with reasons; funding unit documented and regression-tested, or funding-dependent cells
   remain unscored.
@@ -220,7 +219,9 @@ regimes stored per closed 1h bar; Market tab renders live data. Spot correctly s
 [09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
 365-day run, 16 symbols, 15 strategies, 63,485 trades, 119 cells, 0 live-eligible; all cells
 fail the 3× friction gate; optimizer found only overfit candidates; worker kept the
-dashboard responsive; reports stored as Markdown + JSON.
+dashboard responsive; reports stored as Markdown + JSON. Funding was subsequently proven and
+included in the engine (M11 follow-up); the original run's 0.00 funding total was replaced
+by interval-based accrual and new runs report it explicitly.
 
 - Tests: toy strategy P&L, fee/funding math, partial fills, stop-first, liquidation, purge/
   embargo, OOS isolation, reproducibility, multiple-testing penalty, report sections,
@@ -310,8 +311,8 @@ actions available.
 [09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
 acceptance test covers paper day, breach, Break, backup/drill and crash recovery; real
 `kill -9` left the process stopped (no auto-restart), PowerStation start recovered a position and booted Power OFF; stale quotes rejected;
-placeholder audit clean; feature register has no Planned rows (F64 documented as
-Implemented with the funding-unit blocker).
+placeholder audit clean; feature register has no Planned or Implemented rows (F64 was later
+upgraded to Verified once the funding unit was proven).
 
 - Exit: acceptance checklist below signed; final delivery package complete.
 
@@ -319,7 +320,7 @@ Implemented with the funding-unit blocker).
 
 ## 4. Acceptance checklist
 
-- Ticked at M11 acceptance (2026-11-16). Documented caveats: funding cost is excluded until its unit is verified; live orders are unavailable with the read-only key and were verified only against a mock exchange; spot TDS is not modelled; Google Drive sync is external.
+- Ticked at M11 acceptance (2026-11-16) and re-checked after the funding/universe follow-up. Documented caveats: live orders are unavailable with the read-only key and were verified only against a mock exchange; spot TDS is not modelled; Google Drive sync is external. Funding is now included (percent per interval).
 
 - [x] App starts via PowerStation at `http://127.0.0.1:5001`; stop removes all processes.
 - [x] Power OFF leaves dashboard usable and starts no timers/WS/workers.
@@ -339,7 +340,13 @@ Implemented with the funding-unit blocker).
 - [x] Single trade cannot promote/demote; 3 consecutive evaluations required.
 - [x] Edge cells are keyed by strategy × regime × market type; perp and spot never share
       a score, gate result or allocation.
-- [x] Allocation respects all caps; idle regime activates per wallet when no cell qualifies.
+- [x] Allocation respects all caps; idle regime activates per wallet when no cell qualifies;
+      caps, ramp and reason are rendered, and idle-regime history is visible.
+- [x] Universe scoring includes measured per-symbol backtest profitability in addition to
+      liquidity, volume, spread, fees, volatility, funding and history.
+- [x] Only PowerStation can start or stop the app process (`RunAtLoad=false`,
+      `KeepAlive=false`); nothing restarts it automatically, and the in-app Engine only
+      starts/stops background work.
 - [x] Backtest includes fees, funding, spread, slippage, delay, partial fills, leverage,
       liquidation; OOS and walk-forward separated; diagnostics stored; FUNDING/MARK/OI
       history used; TDS warning shown.
@@ -457,7 +464,10 @@ verification) at each milestone; M1 is reflected below.
 | F61 | Spot trading (long-only, INR) | execution/market | Market/Trades | Verified | M6 paper cycle |
 | F62 | Multi-asset paper wallet | execution/paper | Wallet | Verified | M6 USD/INR/coins |
 | F63 | trueIP HTTP proxy for REST/WS | delta/proxy | Health/Settings | Verified | M2 WS upgrade + egress match |
-| F64 | FUNDING/MARK/OI history | market/candles | Market/Reports | Implemented | stored; funding unit unverified, cost excluded |
+| F64 | Funding-aware backtests | backtest/execution | Backtest report/Trades | Verified | unit proven (percent/interval); charged in backtests and paper |
 | F65 | Spot TDS warning (not modelled) | web/reports | Wallet/Diagnostics | Verified | M6 wallet warning |
 | F66 | Aggressive risk profile + no auto-flatten | risk | Settings/Overview | Verified | M8 enforcement |
 | F67 | Manual paper order (close-only, audited) | execution/paper | Trades | Verified | M6; excluded from Edge Score |
+| F68 | Universe profitability component | market/universe | Market | Verified | latest backtest expectancy per symbol |
+| F69 | PowerStation-only process control | launchd/scripts | — | Verified | KeepAlive=false: `kill -9` stays stopped; only PowerStation starts it |
+| F70 | Engine vs process control split | web/api | global | Verified | Engine controls background work only |

@@ -67,6 +67,9 @@ export function createEdgeRepository(db) {
     JOIN (SELECT wallet, MAX(ts) AS ts FROM idle_regime GROUP BY wallet) latest
       ON i.wallet = latest.wallet AND i.ts = latest.ts
   `);
+  const idleHistoryStmt = db.prepare(
+    'SELECT * FROM idle_regime ORDER BY ts DESC LIMIT ?',
+  );
 
   const historyStmt = db.prepare(`
     SELECT * FROM edge_scores
@@ -115,6 +118,12 @@ export function createEdgeRepository(db) {
       idleStmt.run(Date.now(), wallet, active ? 1 : 0, reason, JSON.stringify(details || {})),
     latestIdle: () =>
       idleLatestStmt.all().map((row) => ({
+        ...row,
+        active: Boolean(row.active),
+        details: row.details_json ? JSON.parse(row.details_json) : {},
+      })),
+    idleHistory: (limit = 40) =>
+      idleHistoryStmt.all(Math.max(1, Math.min(200, limit))).map((row) => ({
         ...row,
         active: Boolean(row.active),
         details: row.details_json ? JSON.parse(row.details_json) : {},

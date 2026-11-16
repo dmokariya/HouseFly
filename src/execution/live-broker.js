@@ -96,6 +96,7 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
       spread_cost: 0,
       slippage_cost: 0,
       last_price: fillPrice,
+      last_funding_ts: Date.now(),
       updated_at: Date.now(),
     });
 

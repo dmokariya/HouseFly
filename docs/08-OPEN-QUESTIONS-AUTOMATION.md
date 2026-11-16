@@ -73,7 +73,7 @@ is the single breach-behaviour flag (Q5).
 | Trading-permission proof | No permission-introspection endpoint; a read only proves read access | **M2 permission probe:** submit an intentionally invalid order (price outside price band) and distinguish `unauthorized_api_access` from a validation error. Both outcomes reject; no order is ever created. Indeterminate ordering → user confirms permissions in the Delta UI. See live gate 3 |
 | Read-only key account access | **RESOLVED 2026-11-16:** signed `GET /v2/wallet/balances` (200, 7 assets) and `GET /v2/positions/margined` (200, 0 positions) succeeded with the read-only key through the trueIP proxy | No permission matrix needed for reads. Live ordering stays blocked by key permission + env flag + manual arming |
 | Spot `size` field for fractional orders | Integer schema conflicts with `min_order_size=1e-06` | Verify with a tiny live spot order only after a trading key is provided; paper uses fractional simulation |
-| Funding candle units | Values look like percent per interval, not fractions; a wrong unit changes funding costs 100× and invalidates every friction multiple and Edge Score | **M3 result: unresolved.** `FUNDING:` candle vs ticker `funding_rate` vs `annualized_funding` do not reconcile. Funding-dependent cells stay **unscored**; no funding cost is used until a real `realized_funding` or Delta confirmation proves the unit |
+| Funding candle units | Values look like percent per interval, not fractions; a wrong unit changes funding costs 100× and invalidates every friction multiple and Edge Score | **RESOLVED 2026-11-16.** Delta's own product sample proves the unit: ticker `fr=0.01` aligns with `annualized_funding=10.95` (0.01% × 3 funding intervals/day × 365 = 10.95). `FUNDING:` candle values are therefore **percent per funding interval**; the backtest divides by 100 and charges at each product interval. Regression-tested for long/short sign, interval accrual and no-history behaviour. `annualized_funding` is a maximum-allowed field, not the current rate |
 | Ticker `oi_value` sanity | Live probe showed `oi == oi_value` for BTCUSD, which looks wrong (`oi_value` should be USD notional) | **M3 confirmed unreliable:** `oi × mark / oi_value ≈ 64,778`. OI is displayed as contracts and notional is computed as `oi × mark`; `oi_value` is never used for size or liquidity |
 | WebSocket channel names | Docs use both `ticker`/`v2/ticker` and `candlestick_1m`/`candlesticks` | **Resolved 2026-11-16:** the public endpoint accepts `ticker`; `v2/ticker` returns "subscription forbidden on this invalid channel". Private `orders`, `positions`, `user_trades`, `margins` accepted. Channel names are logged from the subscription response |
 | Proxy WebSocket support | `ws` needs an agent for HTTP CONNECT | **Resolved:** `https-proxy-agent` upgrade through trueIP works for both sockets |
@@ -247,12 +247,15 @@ Everything else in the list above is automated and audited.
 All planning questions have been answered and recorded in §1. The remaining items are
 technical verifications, not user preferences:
 
-- read-only key account-read permissions;
-- fractional spot order sizing;
-- funding-candle units;
-- WebSocket channel names through the HTTP proxy;
-- live TDS behaviour.
+- fractional spot order sizing (blocks live spot);
+- live TDS behaviour (not modelled; warning only);
+- live trading permission (read-only key cannot order).
 
-**Implementation has not started.** Reply **“start implementation”** to begin M1. Until then,
-no code, installs, account connection, repo creation or orders will occur.
+Resolved: read-only account reads, funding-candle units (percent per interval),
+WebSocket channel names through the HTTP proxy.
+
+**Implementation is complete for paper operation** (M1–M11 plus visibility,
+PowerStation-only process control, funding-aware backtests and universe profitability).
+Live ordering stays locked. The build record is in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md).
 
