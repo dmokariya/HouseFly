@@ -27,7 +27,8 @@ only what the user approved. All promotion, demotion, allocation, reconciliation
 backtesting, backup and notification work is automated, audited and visible.
 
 **Process control is exclusive to PowerStation.** launchd is configured with
-`RunAtLoad=false` and `KeepAlive=false`; no in-app action, script or automatic restart can
+`RunAtLoad=false` and `KeepAlive=true`: only PowerStation bootstraps or boots out the
+job, and launchd restarts it only after a crash. No in-app action, script or watchdog can
 start or stop the process.
 
 ---
