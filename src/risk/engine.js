@@ -172,6 +172,11 @@ export function createRiskEngine({ repos, config, execution, audit, logger, noti
       return { ok: false, reason: 'allocation_cap' };
     }
     const spreadLimit = marketType === 'spot' ? limits.spot_max_spread_bps : limits.max_spread_bps;
+    const quoteAgeMs = quote?.ts ? Date.now() - quote.ts : null;
+    const maxQuoteAgeMs = mode === 'live' ? 120_000 : 600_000;
+    if (quoteAgeMs !== null && quoteAgeMs > maxQuoteAgeMs) {
+      return { ok: false, reason: 'stale_quote', ageMs: quoteAgeMs };
+    }
 
     if (mode === 'live') {
       if (quote?.bid && quote?.ask && quote?.mid) {

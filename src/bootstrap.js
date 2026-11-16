@@ -271,6 +271,14 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   scheduler.register('backup', config.app.backup.intervalMs, () =>
     backups.runBackup({ trigger: 'scheduled' }),
   );
+  scheduler.register('vacuum', 86_400_000, () => {
+    const last = repos.market.getSyncState('db:last_vacuum') || 0;
+    if (Date.now() - last < 30 * 86_400_000) return { skipped: 'recent' };
+    db.exec('VACUUM');
+    repos.market.setSyncState('db:last_vacuum', Date.now());
+    logger.info('database vacuum complete');
+    return { vacuumed: true, at: Date.now() };
+  });
 
   power.boot();
 

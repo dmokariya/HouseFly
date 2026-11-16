@@ -14,7 +14,8 @@
     "test:integration": "node --test test/integration/*.test.js",
     "approve-risk": "node scripts/approve-risk-limits.js",
     "verify-delta": "node scripts/verify-delta.js",
-    "backup-now": "node scripts/backup-now.js"
+    "backup-now": "node scripts/backup-now.js",
+    "audit": "node scripts/audit-placeholders.js"
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",

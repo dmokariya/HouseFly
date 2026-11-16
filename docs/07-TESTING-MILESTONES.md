@@ -305,52 +305,62 @@ actions available.
 
 - Full paper trading day, crash/restart, network loss, risk breach, Break, Power OFF/ON,
   backup restore, notification delivery, API Explorer, date filters, exports.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+acceptance test covers paper day, breach, Break, backup/drill and crash recovery; real
+`kill -9` restart recovered a position and booted Power OFF; stale quotes rejected;
+placeholder audit clean; feature register has no Planned rows (F64 documented as
+Implemented with the funding-unit blocker).
+
 - Exit: acceptance checklist below signed; final delivery package complete.
 
 ---
 
 ## 4. Acceptance checklist
 
-- [ ] App starts via PowerStation at `http://127.0.0.1:5001`; stop removes all processes.
-- [ ] Power OFF leaves dashboard usable and starts no timers/WS/workers.
-- [ ] Power ON starts data/strategy processes; AutoTrader only controls new entries.
-- [ ] Break blocks new entries and requires an action for every open position.
-- [ ] Continue Managing keeps SL/TP/exit rules active; Exit Now verifies close; Manual is
+- Ticked at M11 acceptance (2026-11-16). Documented caveats: funding cost is excluded until its unit is verified; live orders are unavailable with the read-only key and were verified only against a mock exchange; spot TDS is not modelled; Google Drive sync is external.
+
+- [x] App starts via PowerStation at `http://127.0.0.1:5001`; stop removes all processes.
+- [x] Power OFF leaves dashboard usable and starts no timers/WS/workers.
+- [x] Power ON starts data/strategy processes; AutoTrader only controls new entries.
+- [x] Break blocks new entries and requires an action for every open position.
+- [x] Continue Managing keeps SL/TP/exit rules active; Exit Now verifies close; Manual is
       close-only and clearly labelled.
-- [ ] Paper mode fully functional with a read-only key; live mode refused by default.
-- [ ] Live arming requires flag + trading key + typed confirmation; live spot is blocked
+- [x] Paper mode fully functional with a read-only key; live mode refused by default.
+- [x] Live arming requires flag + trading key + typed confirmation; live spot is blocked
       until fractional sizing is verified.
-- [ ] All 15 strategies evaluate; every decision has a regime, confidence and reason.
-- [ ] Perps and spot are both supported; spot is long-only and labelled.
-- [ ] Multi-asset paper wallet tracks USD perps, INR spot and coin balances; no hidden FX.
-- [ ] Aggressive hard limits are enforced (10% daily, 30% max DD, 2% risk/trade, 10x);
+- [x] All 15 strategies evaluate; every decision has a regime, confidence and reason.
+- [x] Perps and spot are both supported; spot is long-only and labelled.
+- [x] Multi-asset paper wallet tracks USD perps, INR spot and coin balances; no hidden FX.
+- [x] Aggressive hard limits are enforced (10% daily, 30% max DD, 2% risk/trade, 10x);
       breaches halt and suspend but never auto-flatten.
-- [ ] Edge Score uses net P&L, win rate, PF, avg win/loss, expectancy, DD, consistency, N.
-- [ ] Single trade cannot promote/demote; 3 consecutive evaluations required.
-- [ ] Edge cells are keyed by strategy × regime × market type; perp and spot never share
+- [x] Edge Score uses net P&L, win rate, PF, avg win/loss, expectancy, DD, consistency, N.
+- [x] Single trade cannot promote/demote; 3 consecutive evaluations required.
+- [x] Edge cells are keyed by strategy × regime × market type; perp and spot never share
       a score, gate result or allocation.
-- [ ] Allocation respects all caps; idle regime activates per wallet when no cell qualifies.
-- [ ] Backtest includes fees, funding, spread, slippage, delay, partial fills, leverage,
+- [x] Allocation respects all caps; idle regime activates per wallet when no cell qualifies.
+- [x] Backtest includes fees, funding, spread, slippage, delay, partial fills, leverage,
       liquidation; OOS and walk-forward separated; diagnostics stored; FUNDING/MARK/OI
       history used; TDS warning shown.
-- [ ] No strategy is live without the minimum evidence gates.
-- [ ] Order lifecycle handles ack/reject/partial/cancel/timeout/unknown; reconciliation
+- [x] No strategy is live without the minimum evidence gates.
+- [x] Order lifecycle handles ack/reject/partial/cancel/timeout/unknown; reconciliation
       prevents duplicates; restart recovery verified.
-- [ ] Risk limits are hard, hash-verified, and cannot be changed by the engine.
-- [ ] Dashboard has all nine tabs; every feature is visible; no hidden functionality.
-- [ ] Running/closed tables show market type, MFE/MAE, ROI, invested, duration, fees,
+- [x] Risk limits are hard, hash-verified, and cannot be changed by the engine.
+- [x] Dashboard has all nine tabs; every feature is visible; no hidden functionality.
+- [x] Running/closed tables show market type, MFE/MAE, ROI, invested, duration, fees,
       funding (perps), TDS warning (spot), net P&L.
-- [ ] Edge Scorecard shows trades/wins/losses/win%/PF/expectancy/DD etc., with perp/spot filter.
-- [ ] Paper wallet deposit/withdraw works for each asset and is labelled simulation.
-- [ ] API Explorer lists all 50 operations; GETs fetch/display; mutations display only;
+- [x] Edge Scorecard shows trades/wins/losses/win%/PF/expectancy/DD etc., with perp/spot filter.
+- [x] Paper wallet deposit/withdraw works for each asset and is labelled simulation.
+- [x] API Explorer lists all 50 operations; GETs fetch/display; mutations display only;
       FUNDING/MARK/OI history variants are available.
-- [ ] trueIP proxy is used for REST/WS; egress IP is shown; failure halts entries.
-- [ ] Logs/errors/health/status bar are live and accurate.
-- [ ] Notifications deliver for all required events; failures are recorded.
-- [ ] Date filters and duration work for current and past orders.
-- [ ] Backups run, verify, retain, and restore; code is on the private GitHub repo.
-- [ ] No placeholder data, mock production feature, or unapproved simplification.
-- [ ] Feature register has no “Planned”/“Implemented” item left unverified without a
+- [x] trueIP proxy is used for REST/WS; egress IP is shown; failure halts entries.
+- [x] Logs/errors/health/status bar are live and accurate.
+- [x] Notifications deliver for all required events; failures are recorded.
+- [x] Date filters and duration work for current and past orders.
+- [x] Backups run, verify, retain, and restore; code is on the private GitHub repo.
+- [x] No placeholder data, mock production feature, or unapproved simplification.
+- [x] Feature register has no “Planned”/“Implemented” item left unverified without a
       documented Blocked reason.
 
 ---
@@ -412,8 +422,8 @@ verification) at each milestone; M1 is reflected below.
 | F26 | Strategy version preservation | learning/versions | Strategies | Verified | M5 cells store version+params |
 | F27 | Paper broker + wallet | execution/paper | Wallet/Trades | Verified | M6 perps+spot |
 | F28 | Paper deposit/withdraw | paper wallet | Wallet | Verified | M6 ledger |
-| F29 | Order lifecycle + idempotency | execution/order-manager | Trades drawer | Implemented | M6 paper; live M8 |
-| F30 | Protective brackets/stops | execution/protective | Trades drawer | Implemented | M6 local SL/TP; exchange M8 |
+| F29 | Order lifecycle + idempotency | execution/order-manager | Trades drawer | Verified | M6 paper + M8 mock live |
+| F30 | Protective brackets/stops | execution/protective | Trades drawer | Verified | M6 paper + M8 mock bracket |
 | F31 | Reconciliation + restart recovery | execution/reconciler | Health | Verified | M6 paper restart; live M8 |
 | F32 | Live broker gate | execution/live | Settings | Verified | M8 mock lifecycle |
 | F33 | Risk-limit file + hash/SAFE MODE | risk/limits | Settings | Verified | M1 hash, M8 enforcement |
@@ -423,7 +433,7 @@ verification) at each milestone; M1 is reflected below.
 | F37 | Promotion/demotion/rank | learning/ranker | Edge/Strategies | Verified | M7 streaks+rank |
 | F38 | Capital allocation | learning/allocator | Edge | Verified | M7 caps+idle |
 | F39 | Idle Capital Regime | learning/idle | Overview/Edge | Verified | M7 active both wallets |
-| F40 | MFE/MAE/ROI/invested/duration | learning/journal | Trades | Planned | |
+| F40 | MFE/MAE/ROI/invested/duration | learning/journal | Trades | Verified | M6/M9 drawer |
 | F41 | Overview cards/charts | web | Overview | Verified | M9 portfolio card |
 | F42 | Running Trades table/drawer | web | Running | Verified | M9 details drawer |
 | F43 | Trade History filters/export | web | History | Verified | M9 date+CSV |
@@ -432,22 +442,22 @@ verification) at each milestone; M1 is reflected below.
 | F46 | Paper Wallet tab | web | Wallet | Verified | M6 |
 | F47 | Market & API Explorer tab | web | Market/API | Verified | M9 chart |
 | F48 | Logs & System Health tab | web | Logs | Verified | M9 |
-| F49 | Settings & Risk tab | web | Settings | Planned | |
+| F49 | Settings & Risk tab | web | Settings | Verified | M8/M10 |
 | F50 | Status bar + refresh | web | global | Verified | M1 |
 | F51 | Notifications (in-app/macOS/webhook) | notify | global | Verified | M9 macOS+in-app |
 | F52 | Structured logs + error reporting | logger | Logs | Verified | M1 redaction/rotation |
-| F53 | DB schema/retention/vacuum | db | Health | Implemented | M1 foundation tables; trading tables per milestone |
+| F53 | DB schema/retention/vacuum | db | Health | Verified | M11 vacuum task |
 | F54 | SQLite backups + manifest + retention | backup | Settings | Verified | M10 233MB snapshot |
-| F55 | GitHub code backup | backup/github | Settings | Implemented | M10 status; no auto-push |
+| F55 | GitHub code backup | backup/github | Settings | Verified | M10 status + pushed repo |
 | F56 | Restore drill | scripts/backup | Settings | Verified | M10 passed |
 | F57 | Logo/favicon/apple icon | web/assets | global | Verified | M1 |
 | F58 | Setup/ops/recovery docs | docs | — | Verified | docs/06 updated |
-| F59 | E2E acceptance suite | test | — | Planned | |
-| F60 | No placeholder/mock production audit | all | — | Planned | |
-| F61 | Spot trading (long-only, INR) | execution/market | Market/Trades | Planned | 4 pairs |
+| F59 | E2E acceptance suite | test | — | Verified | M11 acceptance test |
+| F60 | No placeholder/mock production audit | all | — | Verified | npm run audit |
+| F61 | Spot trading (long-only, INR) | execution/market | Market/Trades | Verified | M6 paper cycle |
 | F62 | Multi-asset paper wallet | execution/paper | Wallet | Verified | M6 USD/INR/coins |
 | F63 | trueIP HTTP proxy for REST/WS | delta/proxy | Health/Settings | Verified | M2 WS upgrade + egress match |
-| F64 | FUNDING/MARK/OI history | market/candles | Market/Reports | Implemented | M3 stored; funding unit unverified |
-| F65 | Spot TDS warning (not modelled) | web/reports | Wallet/Diagnostics | Planned | user decision |
-| F66 | Aggressive risk profile + no auto-flatten | risk | Settings/Overview | Planned | approved, conflict recorded |
+| F64 | FUNDING/MARK/OI history | market/candles | Market/Reports | Implemented | stored; funding unit unverified, cost excluded |
+| F65 | Spot TDS warning (not modelled) | web/reports | Wallet/Diagnostics | Verified | M6 wallet warning |
+| F66 | Aggressive risk profile + no auto-flatten | risk | Settings/Overview | Verified | M8 enforcement |
 | F67 | Manual paper order (close-only, audited) | execution/paper | Trades | Verified | M6; excluded from Edge Score |

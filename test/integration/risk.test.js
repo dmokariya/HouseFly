@@ -120,3 +120,18 @@ test('emergency stop halts entries; flatten is explicit and closes positions', (
   ctx.risk.emergencyStop({ typed: 'FLATTEN', flatten: true, actor: 'test' });
   assert.equal(ctx.repos.positions.get(opened.position.id).status, 'closed');
 });
+
+test('stale quotes block entries', (t) => {
+  const ctx = boot(t);
+  const stale = ctx.risk.preTrade({
+    wallet: 'perp',
+    marketType: 'perp',
+    symbol: 'BTCUSD',
+    notional: 100,
+    strategyId: 'S01',
+    quote: { bid: 99.99, ask: 100.01, mid: 100, ts: Date.now() - 20 * 60_000 },
+    mode: 'paper',
+  });
+  assert.equal(stale.ok, false);
+  assert.equal(stale.reason, 'stale_quote');
+});

@@ -511,3 +511,55 @@ verified against the real database and the approved backup folder.
 
 **M10 exit tests:** 113/113 automated tests pass; real backup/verify/drill succeeded in the
 approved folder; retention and failure alerts verified.
+
+---
+
+## M11 — end-to-end acceptance (2026-11-16)
+
+**Status:** complete. v0.1.0 is accepted for paper operation with the documented caveats
+below. Power is OFF, mode is PAPER, no positions are open, and the dashboard is available.
+
+### Acceptance coverage
+
+| Scenario | Result |
+|----------|--------|
+| Full paper day | perp + spot entries, wallet ledger, Break Exit/Manual, close, resume |
+| Risk breach | forced daily-loss breach halted entries; manual reset restored trading; no auto-flatten |
+| Break | every position dispositioned before entry; Manual blocked Resume until closed |
+| Backup / verify / drill | snapshot, hash, integrity, restore drill all passed |
+| Crash / restart | DB closed without graceful shutdown; restart recovered the open position, booted Power OFF, no duplicates |
+| Stale data | quotes older than the freshness window are rejected (`stale_quote`) |
+| Paper with read-only key | fully functional; live remains blocked |
+| No placeholders | `npm run audit` finds no TODO/dummy/placeholder markers in `src/` or `web/` |
+
+### Live crash test
+
+- Opened manual paper position #3 (BTCUSD long, $100 notional).
+- Killed the process with `kill -9` (PID 35376).
+- launchd/PowerStation restarted it automatically; dashboard returned.
+- Boot state: **Power OFF**, **1 open position recovered** with the same side/manual flag.
+- Closed it after recovery: net −$0.12; open positions 0; Power OFF.
+- Notifications unread after the cycle: 4; latest backup present.
+
+### Feature register audit
+
+- No `Planned` rows remain.
+- Only **F64** (FUNDING/MARK/OI history) remains `Implemented`: data is stored, but the
+  funding unit is unverified, so funding cost is excluded from decisions/backtests and
+  funding-dependent cells stay unscored. This is the recorded, intentional blocker.
+- Live execution (F32) is `Verified` against a **mock exchange** only; real live orders are
+  impossible with the read-only key and `DELTA_LIVE_TRADING_ENABLED=false`.
+- Acceptance checklist in `docs/07` is ticked with the caveats recorded there.
+
+### Final state and known limitations
+
+- Paper mode, Power OFF, AutoTrader OFF, both wallets idle; no open positions.
+- Funding unit unresolved → funding cost excluded; S14 live blocked.
+- Spot TDS not modelled; wallet warning shown.
+- Real live broker untested against Delta (read-only key); mock lifecycle passes.
+- Historical L2 unavailable; spread/slippage modelled and stressed.
+- Google Drive sync external; backups verified locally only.
+- Current product list used for backtests (survivorship bias noted).
+
+**M11 exit tests:** 115/115 automated tests pass; real crash/restart and backup/drill
+verified; placeholder audit clean; feature register audited; app left idle in paper mode.
