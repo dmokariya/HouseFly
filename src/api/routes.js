@@ -50,7 +50,7 @@ export function createApiRouter(context) {
       app: {
         name: 'HOUSEFLY',
         version,
-        mode: p.mode,
+        mode: repos.appState.get('mode', 'paper'),
         region: config.app.region,
         timezone: config.app.timezone,
         ui: config.app.ui,
@@ -69,6 +69,13 @@ export function createApiRouter(context) {
       wallet: context.execution.walletSummary(),
       openPositions: repos.positions.openCount(),
       idle: repos.edge.latestIdle(),
+      risk: repos.risk.allStates().map((row) => ({
+        wallet: row.wallet,
+        halted: Boolean(row.halted),
+        suspended: Boolean(row.suspended),
+        reason: row.reason,
+      })),
+      live: context.liveGate.status(),
       risk: {
         ok: config.riskStatus.ok,
         actualHash: config.riskStatus.actualHash,
@@ -313,8 +320,25 @@ export function createApiRouter(context) {
           });
         }
         const qty = notional / (quote.mid * contractValue);
+        const wallet = product.market_type === 'spot' ? 'spot' : 'perp';
+        const verdict = context.risk.preTrade({
+          wallet,
+          marketType: product.market_type,
+          symbol,
+          notional,
+          strategyId: null,
+          quote,
+          mode: 'paper',
+        });
+        if (!verdict.ok) {
+          return sendJson(res, 409, {
+            ok: false,
+            error: verdict.reason,
+            message: 'Manual paper order blocked by risk limits',
+          });
+        }
         try {
-          const result = context.broker.open({
+          const result = context.paperBroker.open({
             symbol,
             side,
             qty,
@@ -434,6 +458,90 @@ export function createApiRouter(context) {
         return sendJson(res, 200, {
           ok: true,
           history: repos.edge.history(strategyId, regime, marketType, source, 120),
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/risk') {
+        return sendJson(res, 200, { ok: true, risk: context.risk.status(), live: context.liveGate.status() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/risk/reset') {
+        const body = await readJsonBody(req);
+        const wallet = body.wallet === 'spot' ? 'spot' : 'perp';
+        const risk = context.risk.reset({
+          wallet,
+          typed: body.typed,
+          actor: 'user',
+          reason: body.reason || 'manual reset',
+        });
+        return sendJson(res, 200, { ok: true, risk });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/risk/stop') {
+        const body = await readJsonBody(req);
+        const flatten = body.flatten === true;
+        context.risk.emergencyStop({ typed: body.typed, flatten, actor: 'user' });
+        if (body.typed === 'STOP' || body.typed === 'FLATTEN') {
+          context.autoTrader.stop({ actor: 'emergency_stop' });
+        }
+        return sendJson(res, 200, { ok: true, risk: context.risk.status() });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/live/status') {
+        return sendJson(res, 200, { ok: true, live: context.liveGate.status(), mode: repos.appState.get('mode', 'paper') });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/live/arm') {
+        const body = await readJsonBody(req);
+        const live = await context.liveGate.arm({ typed: body.typed, actor: 'user' });
+        return sendJson(res, 200, { ok: true, live });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/live/disarm') {
+        const live = context.liveGate.disarm({ actor: 'user' });
+        return sendJson(res, 200, { ok: true, live });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/live/reconcile') {
+        const report = await context.liveBroker.reconcile();
+        repos.audit.append({ actor: 'user', action: 'live_reconcile', detail: report });
+        return sendJson(res, 200, { ok: true, report });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/mode') {
+        return sendJson(res, 200, {
+          ok: true,
+          mode: repos.appState.get('mode', 'paper'),
+          live: context.liveGate.status(),
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/mode') {
+        const body = await readJsonBody(req);
+        if (body.mode === 'live') {
+          const gate = context.liveGate.status();
+          if (!gate.canTrade) {
+            return sendJson(res, 409, {
+              ok: false,
+              error: 'LIVE_NOT_ARMED',
+              details: { blockers: gate.blockers },
+            });
+          }
+          if (repos.positions.openCount() > 0) {
+            return sendJson(res, 409, { ok: false, error: 'POSITIONS_OPEN' });
+          }
+          repos.appState.set('mode', 'live');
+          repos.audit.append({ actor: 'user', action: 'mode_live' });
+        } else {
+          const liveOpen = repos.positions.open().some((position) => position.mode === 'live');
+          if (liveOpen) return sendJson(res, 409, { ok: false, error: 'LIVE_POSITIONS_OPEN' });
+          repos.appState.set('mode', 'paper');
+          repos.audit.append({ actor: 'user', action: 'mode_paper' });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          mode: repos.appState.get('mode', 'paper'),
+          live: context.liveGate.status(),
         });
       }
 

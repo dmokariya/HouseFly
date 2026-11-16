@@ -41,6 +41,7 @@ const backtests = {
 const tradesState = { mode: 'open', rows: [] };
 const walletState = { data: null, ledger: [] };
 const edgeState = { data: null, type: 'all', source: 'all' };
+const settingsState = { risk: null, live: null, mode: 'paper' };
 
 const istClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
@@ -398,7 +399,7 @@ function openAckDialog() {
 
 /* ---------- views ---------- */
 function switchView(name) {
-  const target = ['explorer', 'market', 'strategies', 'trades', 'wallet', 'edge'].includes(name)
+  const target = ['explorer', 'market', 'strategies', 'trades', 'wallet', 'edge', 'settings'].includes(name)
     ? name
     : 'overview';
   for (const button of document.querySelectorAll('.tab')) {
@@ -410,6 +411,7 @@ function switchView(name) {
   $('view-edge').classList.toggle('hidden', target !== 'edge');
   $('view-trades').classList.toggle('hidden', target !== 'trades');
   $('view-wallet').classList.toggle('hidden', target !== 'wallet');
+  $('view-settings').classList.toggle('hidden', target !== 'settings');
   $('view-explorer').classList.toggle('hidden', target !== 'explorer');
   if (target === 'explorer') ensureExplorer().catch((err) => toast(err.message, 'error'));
   if (target === 'market') ensureMarket().catch((err) => toast(err.message, 'error'));
@@ -417,6 +419,7 @@ function switchView(name) {
   if (target === 'edge') loadEdge().catch((err) => toast(err.message, 'error'));
   if (target === 'trades') loadTrades().catch((err) => toast(err.message, 'error'));
   if (target === 'wallet') loadWallet().catch((err) => toast(err.message, 'error'));
+  if (target === 'settings') loadSettings().catch((err) => toast(err.message, 'error'));
   if (location.hash !== `#${target}`) history.replaceState(null, '', `#${target}`);
 }
 
@@ -1127,6 +1130,205 @@ async function evaluateEdge() {
   }
 }
 
+/* ---------- Settings and risk ---------- */
+async function loadSettings() {
+  const [risk, live, mode] = await Promise.all([
+    api('/api/risk'),
+    api('/api/live/status'),
+    api('/api/mode'),
+  ]);
+  settingsState.risk = risk.risk;
+  settingsState.live = live.live;
+  settingsState.mode = mode.mode;
+  renderSettings();
+}
+
+function renderSettings() {
+  const risk = settingsState.risk;
+  const live = settingsState.live;
+  if (!risk) return;
+  const limits = risk.wallets?.[0]?.limits || {};
+  setText('setProfile', String(ui.data?.risk?.profile || 'AGGRESSIVE').toUpperCase());
+  setText('setDaily', `${limits.max_daily_loss_pct ?? '—'}%`);
+  setText('setDd', `${limits.max_drawdown_pct ?? '—'}%`);
+  setText('setRisk', `${limits.risk_per_trade_pct ?? '—'}%`);
+  setText('setLev', `${limits.max_leverage ?? '—'}×`);
+  setText('setMode', `Mode ${settingsState.mode.toUpperCase()}`, `chip${settingsState.mode === 'live' ? ' mode-active' : ''}`);
+
+  const cards = $('riskCards');
+  cards.textContent = '';
+  for (const wallet of risk.wallets || []) {
+    const card = document.createElement('article');
+    card.className = 'card risk-card';
+    const title = document.createElement('h2');
+    title.textContent = wallet.wallet === 'perp' ? 'Perps (USD)' : 'Spot (INR)';
+    card.appendChild(title);
+    const dl = document.createElement('dl');
+    for (const [label, value] of [
+      ['Equity', money(wallet.equity, wallet.wallet === 'perp' ? '$' : '₹')],
+      ['Day P&L', wallet.dailyPct === null ? '—' : `${Number(wallet.dailyPct).toFixed(2)}%`],
+      ['Drawdown', wallet.drawdownPct === null ? '—' : `${Number(wallet.drawdownPct).toFixed(2)}%`],
+      ['High-water mark', money(wallet.hwm, wallet.wallet === 'perp' ? '$' : '₹')],
+    ]) {
+      const row = document.createElement('div');
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      row.append(dt, dd);
+      dl.appendChild(row);
+    }
+    card.appendChild(dl);
+    const status = document.createElement('p');
+    status.className = `risk-status ${wallet.halted || wallet.suspended ? 'bad' : ''}`;
+    status.textContent = wallet.halted
+      ? `HALTED — ${wallet.reason || 'risk breach'} (new entries blocked; positions kept)`
+      : wallet.suspended
+        ? `SUSPENDED — ${wallet.reason || 'max drawdown'}`
+        : 'Trading within limits';
+    card.appendChild(status);
+    const reset = document.createElement('div');
+    reset.className = 'risk-reset';
+    const input = document.createElement('input');
+    input.className = 'bt-input';
+    input.type = 'text';
+    input.placeholder = 'Type RESET';
+    const button = document.createElement('button');
+    button.className = 'btn';
+    button.type = 'button';
+    button.textContent = 'Reset';
+    button.addEventListener('click', () => {
+      resetRisk(wallet.wallet, input.value.trim());
+    });
+    reset.append(input, button);
+    card.appendChild(reset);
+    cards.appendChild(card);
+  }
+
+  const liveChips = $('liveChips');
+  liveChips.textContent = '';
+  for (const [label, value, ok] of [
+    ['Env flag', live.envFlag ? 'on' : 'off', live.envFlag],
+    ['Armed', live.armed ? 'yes' : 'no', live.armed],
+    ['Key permission', live.keyPermission || 'unknown', live.keyPermission === 'trading'],
+    ['Spot verified', live.spotVerified ? 'yes' : 'no', live.spotVerified],
+  ]) {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.innerHTML = `${label} <strong>${value}</strong>`;
+    if (!ok) chip.classList.add('mode-active');
+    liveChips.appendChild(chip);
+  }
+  setText(
+    'liveBlockers',
+    live.canTrade
+      ? 'Live gate open. Real orders would be possible after mode switch.'
+      : `Blockers: ${live.blockers.join(', ')}`,
+    'hint',
+  );
+  $('modePaper').classList.toggle('mode-active', settingsState.mode === 'paper');
+  $('modeLive').classList.toggle('mode-active', settingsState.mode === 'live');
+
+  const breaches = $('breachRows');
+  breaches.textContent = '';
+  for (const breach of risk.unresolved || []) {
+    const li = document.createElement('li');
+    const time = document.createElement('span');
+    time.className = 'a-time';
+    time.textContent = istDateTime.format(new Date(breach.ts));
+    const text = document.createElement('span');
+    text.className = 'a-action';
+    text.textContent = `${breach.wallet} · ${breach.kind} · ${Number(breach.value).toFixed(2)} (limit ${breach.limit_value})`;
+    const actor = document.createElement('span');
+    actor.className = 'a-actor';
+    actor.textContent = 'unresolved';
+    li.append(time, text, actor);
+    breaches.appendChild(li);
+  }
+  if (!(risk.unresolved || []).length) {
+    const li = document.createElement('li');
+    li.textContent = 'No unresolved breaches.';
+    breaches.appendChild(li);
+  }
+}
+
+async function resetRisk(wallet, typed) {
+  try {
+    await api('/api/risk/reset', {
+      method: 'POST',
+      body: JSON.stringify({ wallet, typed, reason: 'UI manual reset' }),
+    });
+    toast(`${wallet} risk reset.`);
+    await loadSettings();
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function emergencyStop(flatten) {
+  const typed = $('stopTyped').value.trim();
+  try {
+    await api('/api/risk/stop', {
+      method: 'POST',
+      body: JSON.stringify({ typed, flatten }),
+    });
+    $('stopTyped').value = '';
+    toast(flatten ? 'Emergency stop: entries halted, positions flattened.' : 'Emergency stop: entries halted.');
+    await loadSettings();
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function armLive() {
+  try {
+    await api('/api/live/arm', {
+      method: 'POST',
+      body: JSON.stringify({ typed: $('armTyped').value.trim() }),
+    });
+    toast('Live armed. Mode remains paper until you switch it.');
+    $('armTyped').value = '';
+    await loadSettings();
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function disarmLive() {
+  try {
+    await api('/api/live/disarm', { method: 'POST', body: '{}' });
+    toast('Live disarmed.');
+    await loadSettings();
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function reconcileLive() {
+  try {
+    const result = await api('/api/live/reconcile', { method: 'POST', body: '{}' });
+    toast(`Reconciled: ${result.report.adopted.length} orphan(s) adopted.`);
+    await loadSettings();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function switchMode(mode) {
+  try {
+    await api('/api/mode', { method: 'POST', body: JSON.stringify({ mode }) });
+    toast(`Mode set to ${mode.toUpperCase()}.`);
+    await loadSettings();
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 /* ---------- Trades ---------- */
 function money(value, symbol = '$') {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
@@ -1731,6 +1933,14 @@ function wire() {
     edgeState.source = event.target.value;
     renderEdge();
   });
+  $('refreshRisk').addEventListener('click', () => loadSettings().catch((err) => toast(err.message, 'error')));
+  $('stopBtn').addEventListener('click', () => emergencyStop(false));
+  $('flattenBtn').addEventListener('click', () => emergencyStop(true));
+  $('armBtn').addEventListener('click', armLive);
+  $('disarmBtn').addEventListener('click', disarmLive);
+  $('reconcileBtn').addEventListener('click', reconcileLive);
+  $('modePaper').addEventListener('click', () => switchMode('paper'));
+  $('modeLive').addEventListener('click', () => switchMode('live'));
   for (const button of document.querySelectorAll('.filter[data-edge-type]')) {
     button.addEventListener('click', () => {
       edgeState.type = button.dataset.edgeType;

@@ -372,3 +372,52 @@ regime are implemented and shown in the dashboard. No live allocation exists yet
 
 **M7 exit tests:** 100/100 automated tests pass; scores/gates/rank/allocation/idle verified;
 single-trade promotion blocked; caps enforced; idle per wallet active and audited.
+
+---
+
+## M8 — risk engine and gated live execution (2026-11-16)
+
+**Status:** complete for paper enforcement and gated live plumbing. Live remains closed by
+the read-only key and `DELTA_LIVE_TRADING_ENABLED=false`.
+
+### Built
+
+| Area | Files | Result |
+|------|-------|--------|
+| Risk state | migration 009, `repositories/risk.js` | daily baseline (IST), high-water mark, halted/suspended, breach and reset audit |
+| Risk engine | `risk/engine.js` | daily-loss halt, max-drawdown suspension, manual reset, pre-trade caps, emergency stop |
+| Pre-trade | `execution/service.js` + risk | position notional, total allocation, concurrent positions, daily trades, spread (live), live allocation/eligibility |
+| Live gate | `risk/live-gate.js` | env flag + trading-capability probe + typed arming + spot-verification blocker |
+| Live broker | `execution/live-broker.js` | client-order IDs, fill polling, protective stop, protection-failure close, orphan reconciliation |
+| Mode | routes + Settings | paper default; live switch refused unless armed and no positions |
+| UI | Settings tab | risk cards, reset, emergency stop, live gate, arm/disarm, reconcile, mode, breaches |
+
+### Live verification (read-only key)
+
+- Risk status: USD $9,998.10 and INR ₹99,955.55; daily 0.00%, drawdown 0.00%.
+- `POST /api/live/arm` → **409 `ENV_FLAG_OFF`** (env flag false; no probe sent).
+- `POST /api/mode {live}` → **409 `LIVE_NOT_ARMED`** with blockers.
+- Emergency Stop `STOP` → both wallets halted with `emergency_stop`; a manual paper order was
+  then blocked with `daily_loss_or_halt`. Reset (`RESET`) restored trading.
+- No auto-flatten on daily loss/drawdown; flatten only with `FLATTEN`.
+
+### Mock-exchange verification
+
+- Live broker submitted → filled → placed a reduce-only stop → closed; net P&L computed.
+- Protection failure path closed the position and surfaced `protection_failed`.
+- Reconciliation adopted an orphan exchange position.
+- Trading-capability probe: read-only error → arm refused; validation error → arm allowed;
+  spot live remained blocked until explicitly verified.
+
+### Limits
+
+- The real live path has not been exercised against Delta because the configured key is
+  read-only. Every live mutation is behind the gate and is mock-tested only.
+- Spot live sizing cannot be verified without a trading key; spot live stays blocked.
+- Reconciliation is implemented for positions; live balances/fills mirroring and deadman
+  handling remain part of the live-readiness checklist.
+- Funding cost remains excluded; S14 live is blocked with `funding_cost_unverified`.
+
+**M8 exit tests:** 108/108 automated tests pass; daily loss/DD halts, reset, caps, emergency
+stop, live gate refusal, mock order lifecycle, protection failure and orphan adoption
+verified.

@@ -16,12 +16,16 @@ import { createWalletRepository } from './db/repositories/wallet.js';
 import { createOrdersRepository } from './db/repositories/orders.js';
 import { createBreakRepository } from './db/repositories/break.js';
 import { createEdgeRepository } from './db/repositories/edge.js';
+import { createRiskRepository } from './db/repositories/risk.js';
 import { createQuoteProvider } from './execution/quotes.js';
 import { createPaperBroker } from './execution/paper-broker.js';
 import { createExecutionService } from './execution/service.js';
 import { createBreakEngine } from './engine/break.js';
 import { createAutoTrader } from './engine/autotrader.js';
 import { createEdgeService } from './learning/edge-service.js';
+import { createRiskEngine } from './risk/engine.js';
+import { createLiveGate } from './risk/live-gate.js';
+import { createLiveBroker } from './execution/live-broker.js';
 import { createScheduler } from './engine/scheduler.js';
 import { createPowerEngine } from './engine/power.js';
 import { createHealthMonitor } from './engine/health.js';
@@ -75,6 +79,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     orders: createOrdersRepository(db),
     break: createBreakRepository(db),
     edge: createEdgeRepository(db),
+    risk: createRiskRepository(db),
   };
 
   const seededUsd = repos.wallet.get('USD');
@@ -119,16 +124,39 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     logger,
   });
   const quoteProvider = createQuoteProvider({ repos, connections, costs: config.costs });
-  const broker = createPaperBroker({
+  const liveGate = createLiveGate({
+    client: connections.client,
+    config,
+    appState: repos.appState,
+    audit: repos.audit,
+    logger,
+  });
+  const paperBroker = createPaperBroker({
     db,
     repos,
     config,
     getQuote: quoteProvider.getQuote,
     logger,
   });
+  const liveBroker = createLiveBroker({
+    client: connections.client,
+    repos,
+    gate: liveGate,
+    config,
+    logger,
+  });
+  const routingBroker = {
+    open: (intent) =>
+      repos.appState.get('mode', 'paper') === 'live' ? liveBroker.open(intent) : paperBroker.open(intent),
+    close: (positionId, options) =>
+      repos.appState.get('mode', 'paper') === 'live'
+        ? liveBroker.close(positionId, options)
+        : paperBroker.close(positionId, options),
+    reconcile: () => liveBroker.reconcile(),
+  };
   const execution = createExecutionService({
     repos,
-    broker,
+    broker: routingBroker,
     config,
     getQuote: quoteProvider.getQuote,
     connections,
@@ -156,6 +184,17 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
       backtests?.close();
     },
   });
+  const risk = createRiskEngine({
+    repos,
+    config,
+    execution,
+    audit: repos.audit,
+    logger,
+  });
+  risk.setLiveGate(liveGate);
+  execution.setRiskCheck((args) =>
+    risk.preTrade({ ...args, mode: repos.appState.get('mode', 'paper') }),
+  );
   autoTrader = createAutoTrader({
     appState: repos.appState,
     audit: repos.audit,
@@ -208,6 +247,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   scheduler.register('positions', 5_000, () => execution.manage());
   scheduler.register('autotrader', 15_000, () => autoTrader.run());
   scheduler.register('edge', 900_000, () => edgeService.run());
+  scheduler.register('risk', 30_000, () => risk.refresh());
 
   power.boot();
 
@@ -234,7 +274,12 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     runner,
     backtests,
     wallet: repos.wallet,
-    broker,
+    broker: paperBroker,
+    paperBroker,
+    liveBroker,
+    routingBroker,
+    liveGate,
+    risk,
     execution,
     autoTrader,
     breakEngine,

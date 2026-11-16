@@ -261,6 +261,14 @@ live.
 
 - Hard limits, pre-trade checks, live broker, brackets/protection, reconciliation, kill
   switch, live arming.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+daily-loss halt and drawdown suspension enforced without auto-flatten; manual reset;
+pre-trade caps; emergency stop; live gate refuses the read-only key and the disabled env
+flag; mock exchange verified submit/fill/protect/close, protection failure and orphan
+adoption.
+
 - Tests: every failure matrix row, mock exchange lifecycle, startup reconciliation, risk
   breach (halt, no auto-flatten), tamper, proxy failure, aggressive 10%/30% limits,
   read-only-key refusal, spot live sizing block.
@@ -367,9 +375,9 @@ verification) at each milestone; M1 is reflected below.
 | F02 | PowerStation launchd integration | launchd/scripts | Settings | Verified | M1: start/stop tested |
 | F03 | In-app Power ON/OFF with no timers when off | engine/power | header | Verified | M1 |
 | F04 | AutoTrader start/stop | engine/autotrader | header | Verified | M6 paper entries |
-| F05 | Paper/Live toggle + live arming | execution | header/Settings | Planned | Read-only key safe |
+| F05 | Paper/Live toggle + live arming | execution | header/Settings | Verified | M8; live refused |
 | F06 | Take Break + dispositions | engine/break | modal | Verified | M6 exit/manual |
-| F07 | Emergency stop | risk/kill-switch | header | Planned | |
+| F07 | Emergency stop | risk/kill-switch | header | Verified | M8 STOP/FLATTEN |
 | F08 | Delta REST signed client | delta/rest | — | Verified | M2 openssl vector |
 | F09 | Rate limiter/429/retry/circuit | delta/rest | health | Verified | M2 quota seed + reserve |
 | F10 | Clock skew check | delta/clock | health | Verified | M2 best-of-5 |
@@ -394,10 +402,10 @@ verification) at each milestone; M1 is reflected below.
 | F29 | Order lifecycle + idempotency | execution/order-manager | Trades drawer | Implemented | M6 paper; live M8 |
 | F30 | Protective brackets/stops | execution/protective | Trades drawer | Implemented | M6 local SL/TP; exchange M8 |
 | F31 | Reconciliation + restart recovery | execution/reconciler | Health | Verified | M6 paper restart; live M8 |
-| F32 | Live broker gate | execution/live | Settings | Planned | |
-| F33 | Risk-limit file + hash/SAFE MODE | risk/limits | Settings | Implemented | M1 hash+SAFE MODE; enforcement M8 |
-| F34 | Pre-trade checks + sizing | risk | Trades drawer | Planned | |
-| F35 | Daily loss/drawdown enforcement | risk | Overview | Planned | |
+| F32 | Live broker gate | execution/live | Settings | Verified | M8 mock lifecycle |
+| F33 | Risk-limit file + hash/SAFE MODE | risk/limits | Settings | Verified | M1 hash, M8 enforcement |
+| F34 | Pre-trade checks + sizing | risk | Trades drawer | Verified | M8 caps+halt |
+| F35 | Daily loss/drawdown enforcement | risk | Overview | Verified | M8 no auto-flatten |
 | F36 | Edge Score formula | learning/edge | Edge | Verified | M7 worked example |
 | F37 | Promotion/demotion/rank | learning/ranker | Edge/Strategies | Verified | M7 streaks+rank |
 | F38 | Capital allocation | learning/allocator | Edge | Verified | M7 caps+idle |

@@ -38,6 +38,7 @@
       <button class="tab" type="button" data-view="edge">Edge</button>
       <button class="tab" type="button" data-view="trades">Trades</button>
       <button class="tab" type="button" data-view="wallet">Wallet</button>
+      <button class="tab" type="button" data-view="settings">Settings</button>
       <button class="tab" type="button" data-view="explorer">API Explorer</button>
     </nav>
 
@@ -387,6 +388,62 @@
                 <tbody id="ledgerRows"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-settings" class="view hidden" aria-label="Settings and risk management">
+        <div class="strategies">
+          <div class="market-bar">
+            <div class="market-chips">
+              <span class="chip">Profile <strong id="setProfile">—</strong></span>
+              <span class="chip">Daily cap <strong id="setDaily">—</strong></span>
+              <span class="chip">Max DD <strong id="setDd">—</strong></span>
+              <span class="chip">Risk/trade <strong id="setRisk">—</strong></span>
+              <span class="chip">Leverage <strong id="setLev">—</strong></span>
+            </div>
+            <div class="market-actions">
+              <span id="setMode" class="chip">Mode —</span>
+              <button id="refreshRisk" class="btn" type="button">Refresh</button>
+            </div>
+          </div>
+
+          <div class="wallet-cards" id="riskCards"></div>
+
+          <div class="panel-like">
+            <h2>Emergency stop</h2>
+            <div class="bt-controls">
+              <input id="stopTyped" class="bt-input" type="text" placeholder="Type STOP or FLATTEN" />
+              <button id="stopBtn" class="btn danger" type="button">Stop entries</button>
+              <button id="flattenBtn" class="btn danger" type="button">Stop + flatten</button>
+            </div>
+            <p class="hint">Stop halts new entries and keeps protective exits. Flatten also closes every open position. Neither is automatic on daily loss or drawdown.</p>
+          </div>
+
+          <div class="panel-like">
+            <h2>Live trading gate</h2>
+            <div class="market-chips" id="liveChips"></div>
+            <div class="bt-controls" style="margin-top: 10px">
+              <input id="armTyped" class="bt-input" type="text" placeholder="Type ARM LIVE" />
+              <button id="armBtn" class="btn danger" type="button">Arm live</button>
+              <button id="disarmBtn" class="btn" type="button">Disarm</button>
+              <button id="reconcileBtn" class="btn" type="button">Reconcile</button>
+            </div>
+            <p class="hint" id="liveBlockers">—</p>
+          </div>
+
+          <div class="panel-like">
+            <h2>Mode</h2>
+            <div class="bt-controls">
+              <button id="modePaper" class="btn" type="button">Paper</button>
+              <button id="modeLive" class="btn danger" type="button">Live (requires arming)</button>
+            </div>
+            <p class="hint">Paper is the default. Live requires the environment flag, a trading-capable key, arming, clean reconciliation and no open positions.</p>
+          </div>
+
+          <div class="panel-like">
+            <h2>Breaches / resets</h2>
+            <ul id="breachRows" class="audit"></ul>
           </div>
         </div>
       </section>

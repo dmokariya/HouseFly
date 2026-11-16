@@ -52,6 +52,12 @@ export function minutes(n) {
   return n * 60_000;
 }
 
+/** Start of the IST day (UTC+05:30, no DST) as epoch milliseconds. */
+export function istDayStartMs(ms = nowMs()) {
+  const offset = 5.5 * 3_600_000;
+  return Math.floor((ms + offset) / 86_400_000) * 86_400_000 - offset;
+}
+
 export function days(n) {
   return n * 86_400_000;
 }

@@ -6,6 +6,7 @@ import { BrokerError } from '../execution/paper-broker.js';
  */
 export function createExecutionService({ repos, broker, config, getQuote, connections, logger }) {
   const risk = config.riskLimits;
+  let riskCheck = null;
 
   function walletEquity(marketType) {
     if (marketType === 'perp') {
@@ -73,6 +74,18 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
     }
     const sized = sizeSignal(signal);
     if (!sized.ok) return sized;
+    if (riskCheck) {
+      const wallet = sized.product.market_type === 'spot' ? 'spot' : 'perp';
+      const verdict = riskCheck({
+        wallet,
+        marketType: sized.product.market_type,
+        symbol: signal.symbol,
+        notional: sized.notional,
+        strategyId: signal.strategy_id,
+        quote: sized.quote,
+      });
+      if (!verdict.ok) return { ok: false, reason: verdict.reason, details: verdict };
+    }
     try {
       const result = broker.open({
         symbol: signal.symbol,
@@ -226,5 +239,8 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
     openPositionsView,
     walletSummary,
     unrealized,
+    setRiskCheck: (fn) => {
+      riskCheck = fn;
+    },
   };
 }

@@ -618,3 +618,12 @@ dialog input {
 @media (max-width: 900px) {
   .wallet-cards { grid-template-columns: 1fr; }
 }
+
+/* ---------- settings / risk ---------- */
+.risk-card { position: relative; }
+.risk-card .risk-status { font-size: 11px; margin-top: 8px; }
+.risk-card .risk-status.bad { color: var(--red); }
+.risk-card .risk-status.warn { color: var(--amber); }
+.risk-reset { display: flex; gap: 6px; margin-top: 10px; }
+.risk-reset input { flex: 1; min-width: 0; }
+.mode-active { color: var(--amber); border-color: rgba(245, 185, 66, 0.4); background: var(--amber-soft); }
