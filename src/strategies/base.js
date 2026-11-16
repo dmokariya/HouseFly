@@ -10,6 +10,7 @@
  *   regime: { regime, confidence, inputs },
  *   funding: [rates] | null,
  *   crossSection: [{ symbol, return30, return5, vol30, atr, close }] | null,
+ *   params: { ...strategy parameter overrides, merged over the defaults },
  * }
  *
  * Return:

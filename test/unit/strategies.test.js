@@ -137,3 +137,32 @@ test('conflict detection notices opposite sides on one symbol', () => {
   assert.equal(detectConflict([{ side: 'long' }, { side: 'short' }]), true);
   assert.equal(detectConflict([{ side: 'long' }, { side: 'long' }]), false);
 });
+
+test('strategy entry parameters change decisions', () => {
+  const rows = candles({ n: 300, step: 0 });
+  const lastBar = rows[rows.length - 1];
+  lastBar.close = 120;
+  lastBar.high = 121;
+  lastBar.low = 99;
+  lastBar.volume = 1000;
+  const baseCtx = context({ candles: { ...context().candles, '1h': rows } });
+  const s02 = getStrategy('S02');
+  assert.equal(s02.evaluate(baseCtx).action, 'long');
+  const strict = s02.evaluate({
+    ...baseCtx,
+    params: { ...s02.params, volume_mult: 100 },
+  });
+  assert.equal(strict.action, 'none');
+
+  const drop = candles({ n: 300, step: 0 });
+  drop[drop.length - 1].close = 90;
+  drop[drop.length - 1].low = 89;
+  const dropCtx = context({ candles: { ...context().candles, '15m': drop } });
+  const s09 = getStrategy('S09');
+  assert.equal(s09.evaluate(dropCtx).action, 'long');
+  const noRsi = s09.evaluate({
+    ...dropCtx,
+    params: { ...s09.params, rsi_low: -1 },
+  });
+  assert.equal(noRsi.action, 'none');
+});

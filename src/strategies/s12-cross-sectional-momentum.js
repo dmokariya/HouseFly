@@ -18,6 +18,7 @@ export const s12 = defineStrategy({
     trail_pct: 10,
   },
   evaluate(ctx) {
+    const { decile = 0.1, max_positions = 5, stop_atr = 3 } = ctx.params || {};
     const crossSection = ctx.crossSection;
     if (!crossSection || crossSection.length < 10) return none('min_universe_not_met');
     const now = new Date(ctx.now);
@@ -29,7 +30,7 @@ export const s12 = defineStrategy({
       .map((entry) => ({ ...entry, score: entry.return30 / entry.vol30 }))
       .sort((a, b) => b.score - a.score);
     if (ranked.length < 10) return none('min_universe_not_met');
-    const size = Math.min(5, Math.max(1, Math.ceil(ranked.length * 0.1)));
+    const size = Math.min(max_positions, Math.max(1, Math.ceil(ranked.length * decile)));
     const rank = ranked.findIndex((entry) => entry.symbol === ctx.symbol);
     const isLong = rank >= 0 && rank < size;
     const isShort = rank >= ranked.length - size;
@@ -38,7 +39,7 @@ export const s12 = defineStrategy({
     if (!Number.isFinite(atrValue)) return none('insufficient_history');
 
     if (isLong) {
-      const stop = row.close - 3 * atrValue;
+      const stop = row.close - stop_atr * atrValue;
       return makeSignal('long', {
         entry: row.close,
         stop,
@@ -47,7 +48,7 @@ export const s12 = defineStrategy({
         features: { rank: rank + 1, score: row.score, return30: row.return30, vol30: row.vol30 },
       });
     }
-    const stop = row.close + 3 * atrValue;
+    const stop = row.close + stop_atr * atrValue;
     return makeSignal('short', {
       entry: row.close,
       stop,

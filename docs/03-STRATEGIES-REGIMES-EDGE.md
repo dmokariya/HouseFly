@@ -19,8 +19,8 @@ consume no capital. No strategy is forced to trade.
    `spread_too_wide`, `insufficient_history`, `risk_blocked`, etc.).
 5. **Every strategy trades only in its applicable regimes.** It still evaluates in all
    regimes for shadow data; out-of-regime signals are recorded but cannot become live.
-6. **Parameters come from `config/strategies.json`**, are versioned, and are never edited by
-   the learning engine without an optimizer run and OOS validation.
+6. **Parameter ranges come from `config/strategies.json`**; defaults are versioned in the
+   strategy source. Values change only through an optimizer run with OOS validation.
 7. **No random if/else.** Conditions are explicit inequalities over named indicators and
    thresholds. Thresholds are configurable and documented.
 
@@ -110,7 +110,7 @@ funding, leverage or liquidation, and currently only `BTC_INR`, `ETH_INR`, `SOL_
 - Long when `close > max(high[1..20])` and `close > EMA200` and
   `volume > 1.5 × median(volume,20)`; short when the mirror conditions hold.
 - Stop: `2 × ATR`; target: `3R`; trail `2 × ATR`. Time stop: 72 hours.
-- Parameters: `entry_lookback=20`, `trend_lookback=55`, `volume_mult=1.5`,
+- Parameters: `entry_lookback=20`, `trend_ema=200`, `volume_mult=1.5`,
   `stop_atr=2.0`, `rr=3.0`.
 - Distinctness: pure price-channel breakout with volume confirmation; no pullback.
 
@@ -228,7 +228,7 @@ funding, leverage or liquidation, and currently only `BTC_INR`, `ETH_INR`, `SOL_
 - Short when `z ≥ 2` and price is above EMA20 by `≥1 × ATR`; long when `z ≤ −2` and price
   is below EMA20 by `≥1 × ATR`.
 - Stop: `2 × ATR`. Target: funding z returns to 0 or `1.5R`. Max hold: 3 funding intervals.
-- Parameters: `z_entry=2.0`, `z_exit=0.0`, `extension_atr=1.0`, `stop_atr=2.0`,
+- Parameters: `z_entry=2.0`, `z_exit=0.0`, `extension_atr=1.0`, `stop_atr=2.0`, `rr=1.5`,
   `max_funding_periods=3`.
 - **Not delta-neutral.** It is a directional fade of crowded funding, not an arbitrage.
   This is stated in the UI and diagnostics.

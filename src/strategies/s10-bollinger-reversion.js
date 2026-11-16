@@ -11,10 +11,17 @@ export const s10 = defineStrategy({
   marketTypes: ['perp', 'spot'],
   params: { bb_len: 20, bb_mult: 2.0, rsi_max: 30, adx_max: 20, stop_atr: 2.0 },
   evaluate(ctx) {
+    const {
+      bb_len = 20,
+      bb_mult = 2,
+      rsi_max = 30,
+      adx_max = 20,
+      stop_atr = 2,
+    } = ctx.params || {};
     const candles = ctx.candles['15m'];
-    if (!candles || candles.length < 60) return none('insufficient_history');
+    if (!candles || candles.length < Math.max(60, bb_len + 40)) return none('insufficient_history');
     const closes = candles.map((candle) => candle.close);
-    const bb = bollinger(closes, 20, 2);
+    const bb = bollinger(closes, bb_len, bb_mult);
     const rsiValue = last(rsi(closes, 14));
     const adxValue = last(adx(candles, 14));
     const atrValue = last(atr(candles, 14));
@@ -26,8 +33,9 @@ export const s10 = defineStrategy({
       return none('insufficient_history');
     }
 
-    if (prev.close < bb.lower[i - 1] && bar.close > bb.lower[i] && rsiValue < 30 && adxValue < 20) {
-      const stop = Math.min(prev.low, bar.low) - 2 * atrValue;
+    const rsiHigh = 100 - rsi_max;
+    if (prev.close < bb.lower[i - 1] && bar.close > bb.lower[i] && rsiValue < rsi_max && adxValue < adx_max) {
+      const stop = Math.min(prev.low, bar.low) - stop_atr * atrValue;
       return makeSignal('long', {
         entry: bar.close,
         stop,
@@ -36,8 +44,8 @@ export const s10 = defineStrategy({
         features: { lower: bb.lower[i], middle: bb.middle[i], rsi: rsiValue, adx: adxValue },
       });
     }
-    if (prev.close > bb.upper[i - 1] && bar.close < bb.upper[i] && rsiValue > 70 && adxValue < 20) {
-      const stop = Math.max(prev.high, bar.high) + 2 * atrValue;
+    if (prev.close > bb.upper[i - 1] && bar.close < bb.upper[i] && rsiValue > rsiHigh && adxValue < adx_max) {
+      const stop = Math.max(prev.high, bar.high) + stop_atr * atrValue;
       return makeSignal('short', {
         entry: bar.close,
         stop,

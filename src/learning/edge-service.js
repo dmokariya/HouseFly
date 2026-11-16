@@ -90,6 +90,7 @@ export function createEdgeService({ repos, config, logger, notifier = null }) {
         gated: gates.gated,
         gateReasons: gates.reasons,
         score: edge.score,
+        paperDays: source === 'paper' ? span : null,
       });
     }
     return rows;
@@ -220,7 +221,11 @@ export function createEdgeService({ repos, config, logger, notifier = null }) {
         rank_pct: row.rankPct,
         state: row.state,
         gate_reasons_json: JSON.stringify(row.gateReasons),
-        metrics_json: JSON.stringify({ edge: row.edge.components, gated: row.gated }),
+        metrics_json: JSON.stringify({
+          edge: row.edge.components,
+          gated: row.gated,
+          paperDays: row.paperDays,
+        }),
       };
     });
     repos.edge.insertScores(rows);

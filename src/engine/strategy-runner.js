@@ -112,7 +112,7 @@ export function createStrategyRunner({ repos, logger }) {
         evaluated += 1;
         let signal;
         try {
-          signal = strategy.evaluate(context);
+          signal = strategy.evaluate({ ...context, params: strategy.params });
         } catch (err) {
           errors += 1;
           decisions.push({

@@ -806,7 +806,14 @@ async function ensureStrategies() {
   try {
     const { status } = await api('/api/backtest/status');
     if (status.running) startBacktestPolling();
-    else setText('btStatus', status.summary ? `Last run #${status.runId} complete` : 'No backtest yet', 'hint');
+    else if (status.runId) {
+      setText('btStatus', `Latest run #${status.runId} · ${status.summary?.trades ?? 0} trades`, 'hint');
+    } else if (backtests.runs.length) {
+      const latest = backtests.runs[0];
+      setText('btStatus', `Latest stored run #${latest.id} · ${latest.summary?.trades ?? 0} trades`, 'hint');
+    } else {
+      setText('btStatus', 'No backtest yet', 'hint');
+    }
   } catch {
     /* status is supplementary */
   }
@@ -1511,6 +1518,13 @@ async function openEdgeDetails(cell) {
       ['Stability', fixed(cell.stability, 2)],
       ['Score / rank', `${fixed(cell.score, 1)} / ${fixed(cell.rank_pct, 0)}`],
       ['State', cell.state],
+      ['Source', cell.source],
+      [
+        'Paper evidence',
+        cell.source === 'paper'
+          ? `${cell.trades} trades · ${fixed(cell.metrics?.paperDays, 1)} days`
+          : 'not paper — backtest evidence only',
+      ],
     ];
     for (const [label, value] of rows) {
       const item = document.createElement('div');

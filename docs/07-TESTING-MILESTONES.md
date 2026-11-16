@@ -344,6 +344,8 @@ upgraded to Verified once the funding unit was proven).
       caps, ramp and reason are rendered, and idle-regime history is visible.
 - [x] Universe scoring includes measured per-symbol backtest profitability in addition to
       liquidity, volume, spread, fees, volatility, funding and history.
+- [x] Optimizer scans a 72-combination grid per strategy: execution overlay plus declared
+      entry parameters; selection is IS-only, validation is reported, and nothing auto-promotes.
 - [x] Only PowerStation can start or stop the app process (`RunAtLoad=false`,
       `KeepAlive=false`); nothing restarts it automatically, and the in-app Engine only
       starts/stops background work.
@@ -424,7 +426,7 @@ verification) at each milestone; M1 is reflected below.
 | F21 | Signal/decision log incl. no-trade | engine/decision | Strategies | Verified | M4 reasons+conflicts |
 | F22 | Backtest engine + cost model | backtest | Backtest report | Verified | M5 63k trades |
 | F23 | Walk-forward + OOS | backtest/walkforward | Backtest report | Verified | M5 folds+purge |
-| F24 | Optimizer + overfitting penalties | backtest/optimizer | Backtest report | Verified | M5 27-grid, adj p |
+| F24 | Optimizer + overfitting penalties | backtest/optimizer | Backtest report | Verified | 72-combo grid incl. entry params, adj p |
 | F25 | Diagnostics report | backtest/diagnostics | Reports | Verified | M5 MD+JSON |
 | F26 | Strategy version preservation | learning/versions | Strategies | Verified | M5 cells store version+params |
 | F27 | Paper broker + wallet | execution/paper | Wallet/Trades | Verified | M6 perps+spot |
@@ -471,3 +473,4 @@ verification) at each milestone; M1 is reflected below.
 | F68 | Universe profitability component | market/universe | Market | Verified | latest backtest expectancy per symbol |
 | F69 | PowerStation-only process control | launchd/scripts | — | Verified | KeepAlive=false: `kill -9` stays stopped; only PowerStation starts it |
 | F70 | Engine vs process control split | web/api | global | Verified | Engine controls background work only |
+| F71 | Entry-parameter optimizer | backtest/optimizer | Backtest report | Verified | 72-combo grid; ctx.params; OOS validation |

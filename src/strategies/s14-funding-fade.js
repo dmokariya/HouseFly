@@ -9,8 +9,15 @@ export const s14 = defineStrategy({
   context: '4h',
   regimes: ['HIGH_VOL', 'BULLISH', 'BEARISH'],
   marketTypes: ['perp'],
-  params: { z_entry: 2.0, z_exit: 0.0, extension_atr: 1.0, stop_atr: 2.0, max_funding_periods: 3 },
+  params: { z_entry: 2.0, z_exit: 0.0, extension_atr: 1.0, stop_atr: 2.0, max_funding_periods: 3, rr: 1.5 },
   evaluate(ctx) {
+    const {
+      z_entry = 2,
+      extension_atr = 1,
+      stop_atr = 2,
+      max_funding_periods = 3,
+      rr = 1.5,
+    } = ctx.params || {};
     const funding = ctx.funding;
     if (!funding || funding.length < 30) return none('funding_unavailable');
     const candles = ctx.candles['1h'];
@@ -31,23 +38,23 @@ export const s14 = defineStrategy({
       fundingUnit: 'percent_per_interval',
     };
 
-    if (z >= 2 && bar.close > ema20 + atrValue) {
-      const stop = bar.close + 2 * atrValue;
+    if (z >= z_entry && bar.close > ema20 + extension_atr * atrValue) {
+      const stop = bar.close + stop_atr * atrValue;
       return makeSignal('short', {
         entry: bar.close,
         stop,
-        target: bar.close - (stop - bar.close) * 1.5,
-        timeStopHours: 24,
+        target: bar.close - (stop - bar.close) * rr,
+        timeStopHours: 8 * max_funding_periods,
         features,
       });
     }
-    if (z <= -2 && bar.close < ema20 - atrValue) {
-      const stop = bar.close - 2 * atrValue;
+    if (z <= -z_entry && bar.close < ema20 - extension_atr * atrValue) {
+      const stop = bar.close - stop_atr * atrValue;
       return makeSignal('long', {
         entry: bar.close,
         stop,
-        target: bar.close + (bar.close - stop) * 1.5,
-        timeStopHours: 24,
+        target: bar.close + (bar.close - stop) * rr,
+        timeStopHours: 8 * max_funding_periods,
         features,
       });
     }

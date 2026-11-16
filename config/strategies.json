@@ -1,17 +1,62 @@
 {
-  "S01": { "stopAtr": [1.0, 1.5, 2.0], "rr": [1.5, 2.0, 2.5], "timeStopHours": [24, 48, 72] },
-  "S02": { "stopAtr": [1.5, 2.0, 2.5], "rr": [2.0, 3.0, 4.0], "timeStopHours": [48, 72, 120] },
-  "S03": { "stopAtr": [0.75, 1.0, 1.5], "rr": [1.5, 2.0, 2.5], "timeStopHours": [12, 24, 48] },
-  "S04": { "stopAtr": [1.0, 1.5, 2.0], "rr": [2.0, 2.5, 3.0], "timeStopHours": [24, 48, 72] },
-  "S05": { "stopAtr": [1.0, 1.5, 2.0], "rr": [2.0, 3.0, 4.0], "timeStopHours": [24, 48, 72] },
-  "S06": { "stopAtr": [0.5, 1.0, 1.5], "rr": [1.5, 2.0, 2.5], "timeStopHours": [8, 12, 24] },
-  "S07": { "stopAtr": [0.5, 0.75, 1.0], "rr": [1.5, 2.0, 2.5], "timeStopHours": [12, 24, 48] },
-  "S08": { "stopAtr": [0.5, 0.75, 1.0], "rr": [1.5, 2.0, 2.5], "timeStopHours": [6, 12, 24] },
-  "S09": { "stopAtr": [1.5, 2.0, 2.5], "rr": [1.0, 1.5, 2.0], "timeStopHours": [12, 24, 48] },
-  "S10": { "stopAtr": [1.5, 2.0, 2.5], "rr": [1.0, 1.5, 2.0], "timeStopHours": [12, 24, 48] },
-  "S11": { "stopAtr": [1.5, 2.0, 2.5], "rr": [1.0, 1.2, 1.5], "timeStopHours": [2, 4, 8] },
-  "S12": { "stopAtr": [2.0, 3.0, 4.0], "rr": [2.0, 3.0, 4.0], "timeStopHours": [96, 168, 240] },
-  "S13": { "stopAtr": [1.5, 2.0, 2.5], "rr": [1.5, 2.0, 2.5], "timeStopHours": [48, 72, 120] },
-  "S14": { "stopAtr": [1.5, 2.0, 2.5], "rr": [1.0, 1.5, 2.0], "timeStopHours": [16, 24, 48] },
-  "S15": { "stopAtr": [0.5, 0.75, 1.0], "rr": [1.5, 2.0, 2.5], "timeStopHours": [12, 24, 48] }
+  "S01": {
+    "stopAtr": [1.0, 2.0], "rr": [1.5, 2.5], "timeStopHours": [24, 48],
+    "strategy": { "ema_fast": [10, 20, 40], "adx_min": [18, 22, 28] }
+  },
+  "S02": {
+    "stopAtr": [1.5, 2.5], "rr": [2.0, 4.0], "timeStopHours": [48, 120],
+    "strategy": { "entry_lookback": [10, 20, 40], "volume_mult": [1.0, 1.5, 2.0] }
+  },
+  "S03": {
+    "stopAtr": [0.5, 1.5], "rr": [1.5, 2.5], "timeStopHours": [12, 48],
+    "strategy": { "htf_fast": [20, 50, 100], "pullback_zone_atr": [0.3, 0.5, 0.8] }
+  },
+  "S04": {
+    "stopAtr": [1.0, 2.0], "rr": [2.0, 3.0], "timeStopHours": [24, 72],
+    "strategy": { "kc_ema": [10, 20, 40], "adx_min": [14, 18, 24] }
+  },
+  "S05": {
+    "stopAtr": [1.0, 2.0], "rr": [2.0, 4.0], "timeStopHours": [24, 72],
+    "strategy": { "bb_len": [14, 20, 30], "squeeze_pct": [10, 20, 30] }
+  },
+  "S06": {
+    "stopAtr": [0.5, 1.0], "rr": [1.5, 2.5], "timeStopHours": [8, 24],
+    "strategy": { "or_minutes": [15, 30, 60], "buffer_atr": [0.1, 0.25, 0.5] }
+  },
+  "S07": {
+    "stopAtr": [0.25, 0.75], "rr": [1.5, 2.5], "timeStopHours": [12, 48],
+    "strategy": { "lookback": [10, 20, 40], "close_back_atr": [0.05, 0.1, 0.2] }
+  },
+  "S08": {
+    "stopAtr": [0.25, 0.75], "rr": [1.5, 2.5], "timeStopHours": [6, 24],
+    "strategy": { "swing_lookback": [10, 20, 40], "sweep_atr": [0.1, 0.25, 0.5] }
+  },
+  "S09": {
+    "stopAtr": [1.5, 2.5], "rr": [1.0, 2.0], "timeStopHours": [12, 48],
+    "strategy": { "rsi_len": [2, 3, 4], "rsi_low": [5, 10, 20] }
+  },
+  "S10": {
+    "stopAtr": [1.5, 2.5], "rr": [1.0, 2.0], "timeStopHours": [12, 48],
+    "strategy": { "bb_len": [14, 20, 30], "rsi_max": [25, 30, 35] }
+  },
+  "S11": {
+    "stopAtr": [1.5, 2.5], "rr": [1.0, 2.0], "timeStopHours": [2, 8],
+    "strategy": { "z_entry": [1.5, 2.0, 2.5], "adx_max": [15, 20, 25] }
+  },
+  "S12": {
+    "stopAtr": [2.0, 4.0], "rr": [2.0, 4.0], "timeStopHours": [96, 240],
+    "strategy": { "decile": [0.05, 0.1, 0.2], "max_positions": [3, 5, 8] }
+  },
+  "S13": {
+    "stopAtr": [1.5, 2.5], "rr": [1.5, 2.5], "timeStopHours": [48, 120],
+    "strategy": { "decile": [0.05, 0.1, 0.2], "min_universe": [5, 10, 15] }
+  },
+  "S14": {
+    "stopAtr": [1.5, 2.5], "rr": [1.0, 2.0], "timeStopHours": [16, 48],
+    "strategy": { "z_entry": [1.5, 2.0, 3.0], "extension_atr": [0.5, 1.0, 1.5] }
+  },
+  "S15": {
+    "stopAtr": [0.25, 0.75], "rr": [1.5, 2.5], "timeStopHours": [12, 48],
+    "strategy": { "wick_ratio": [0.3, 0.5, 0.7], "stop_atr": [0.25, 0.5, 1.0] }
+  }
 }

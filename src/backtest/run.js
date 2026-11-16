@@ -198,7 +198,7 @@ function buildReport({ options, symbols, cells, trades, summary, folds }) {
   lines.push('## Parameter optimization');
   lines.push('');
   if (summary.optimization?.results?.length) {
-    lines.push('Execution parameters (stop ATR, target R:R, time stop) were scanned on a small perp panel. Strategy entry logic stays at the pre-registered version; selected parameters are stored, not promoted.');
+    lines.push('The execution overlay (stop ATR, target R:R, time stop) and each strategy\'s declared entry parameters are scanned on a small perp panel. Selection uses the first 120 days (IS); the next 30 days are validation only. Strategy source and version stay unchanged, and nothing is promoted automatically.');
     lines.push('');
     lines.push('| Strategy | Grid | Best params | IS exp | Validation exp | Stability | Adj. p | Recommended |');
     lines.push('|---|---:|---|---:|---:|---:|---:|---|');

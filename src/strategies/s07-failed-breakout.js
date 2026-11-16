@@ -11,41 +11,42 @@ export const s07 = defineStrategy({
   marketTypes: ['perp', 'spot'],
   params: { lookback: 20, close_back_atr: 0.1, stop_atr: 0.5, rr: 2.0 },
   evaluate(ctx) {
+    const { lookback = 20, close_back_atr = 0.1, stop_atr = 0.5, rr = 2 } = ctx.params || {};
     const candles = ctx.candles['1h'];
-    if (!candles || candles.length < 30) return none('insufficient_history');
+    if (!candles || candles.length < lookback + 10) return none('insufficient_history');
     const atrValue = last(atr(candles, 14));
     if (!Number.isFinite(atrValue)) return none('insufficient_history');
     const failed = candles[candles.length - 2];
     const bar = candles[candles.length - 1];
-    const prior = candles.slice(-22, -2);
+    const prior = candles.slice(-(lookback + 2), -2);
     const priorHigh = Math.max(...prior.map((candle) => candle.high));
     const priorLow = Math.min(...prior.map((candle) => candle.low));
     const midpoint = (failed.high + failed.low) / 2;
 
     if (
       failed.high > priorHigh &&
-      failed.close < priorHigh - 0.1 * atrValue &&
+      failed.close < priorHigh - close_back_atr * atrValue &&
       bar.close > midpoint
     ) {
-      const stop = failed.low - 0.5 * atrValue;
+      const stop = failed.low - stop_atr * atrValue;
       return makeSignal('long', {
         entry: bar.close,
         stop,
-        target: bar.close + (bar.close - stop) * 2,
+        target: bar.close + (bar.close - stop) * rr,
         timeStopHours: 24,
         features: { priorHigh, priorLow, failedHigh: failed.high, failedClose: failed.close },
       });
     }
     if (
       failed.low < priorLow &&
-      failed.close > priorLow + 0.1 * atrValue &&
+      failed.close > priorLow + close_back_atr * atrValue &&
       bar.close < midpoint
     ) {
-      const stop = failed.high + 0.5 * atrValue;
+      const stop = failed.high + stop_atr * atrValue;
       return makeSignal('short', {
         entry: bar.close,
         stop,
-        target: bar.close - (stop - bar.close) * 2,
+        target: bar.close - (stop - bar.close) * rr,
         timeStopHours: 24,
         features: { priorHigh, priorLow, failedLow: failed.low, failedClose: failed.close },
       });

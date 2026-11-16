@@ -291,6 +291,7 @@ export function simulateStrategy({
           ? sliceUpTo(series.funding, t, 40).map((entry) => entry.value)
           : null,
         crossSection: latestSnapshot(series.crossSections, t),
+        params: { ...strategy.params, ...(tradeParams?.strategy || {}) },
       };
 
       let signal;

@@ -16,12 +16,15 @@ function trades(netValues) {
   }));
 }
 
-test('grid generation is deterministic and capped at 60 combinations', () => {
+test('grid generation is deterministic, supports nested strategy params and caps at 80', () => {
   const small = generateGrid({ a: [1, 2], b: [3, 4, 5] });
   assert.equal(small.length, 6);
   assert.deepEqual(small[0], { a: 1, b: 3 });
+  const nested = generateGrid({ stopAtr: [1, 2], strategy: { fast: [10, 20], slow: [50, 100] } });
+  assert.equal(nested.length, 8);
+  assert.deepEqual(nested[1], { stopAtr: 1, strategy: { fast: 10, slow: 100 } });
   const large = generateGrid({ a: [1, 2, 3, 4], b: [1, 2, 3, 4], c: [1, 2, 3, 4], d: [1, 2, 3, 4] });
-  assert.equal(large.length, 60);
+  assert.equal(large.length, 80);
 });
 
 test('normal p-value shrinks as t grows', () => {

@@ -253,8 +253,9 @@ strategy selectivity.
   (percent per interval). `annualized_funding` is a maximum-allowed field, not the rate.
 - Spot TDS not modelled; spot cells are pre-TDS.
 - Current product list/universe used → survivorship bias; gates are conservative.
-- Entry logic parameters are fixed at version 1.0.0; the optimizer scans execution
-  parameters (stop ATR, R:R, time stop) and never auto-promotes.
+- Strategy source/version stays 1.0.0; the optimizer scans the execution overlay plus each
+  strategy's declared entry parameters, stores the best set as evidence and never
+  auto-promotes.
 - Full integrity check moved to the backup path; boot uses `quick_check` (startup ~9 s on a
   218 MB DB).
 
@@ -661,9 +662,9 @@ the script begins, so the UI never shows a phantom active run.
 - Promotion/demotion reasons remain available per row.
 - Backtest dialogs no longer label funding as excluded.
 
-**Verification:** 122/122 tests pass; placeholder audit clean; market refresh reports
-`profitabilityRunId = 6` with 16 symbols; backtest run 6 reports funding 5,785.62 across
-63,485 trades and 26,488 trades carrying a non-zero funding cost.
+**Verification:** 124/124 tests pass; placeholder audit clean; market refresh reports
+`profitabilityRunId = 7` with 16 symbols; backtest run 7 reports funding 7,267.40 across
+63,485 trades.
 
 ---
 
@@ -679,3 +680,22 @@ would restart a crashed process by itself. It has been reverted:
 - Verified: `kill -9` leaves the process stopped; PowerStation start brings it back, booted
   Power OFF with positions recovered. No in-app action, script or launchd rule starts,
   stops or restarts the process.
+
+---
+
+## Deepen pass — entry-parameter optimization (2026-11-16)
+
+- Every strategy now reads its declared parameters from `ctx.params` (merged over the
+  versioned defaults). The backtest engine and the live/shadow strategy runner both supply
+  them; paper/shadow behaviour is unchanged when no override is present.
+- `config/strategies.json` now defines a **72-combination** grid per strategy: the execution
+  overlay (stop ATR, R:R, time stop) plus two entry parameters with three values each.
+- `generateGrid` supports nested `strategy` ranges; the complexity penalty counts nested
+  leaves. The optimizer still selects on the first 120 days, validates on the next 30, and
+  never auto-promotes. The backtest API accepts `optimizeStrategies` so any subset can be
+  scanned.
+- Run 7 evidence (365 days, 63,485 trades, funding 7,267.40): all three scanned strategies
+  failed validation and were not recommended — S01 best IS +8.64 / validation −10.79;
+  S02 +3.81 / −9.01; S14 −1.76 / +3.13 with 40% fold stability, adjusted p = 1.0.
+  This is useful negative evidence: the wider grid did not produce a promotable edge.
+- No strategy version, risk limit or promotion state was changed by the optimizer.

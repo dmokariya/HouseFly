@@ -11,10 +11,18 @@ export const s05 = defineStrategy({
   marketTypes: ['perp', 'spot'],
   params: { bb_len: 20, bb_mult: 2.0, squeeze_pct: 20, volume_mult: 1.5, stop_atr: 1.5, rr: 3.0 },
   evaluate(ctx) {
+    const {
+      bb_len = 20,
+      bb_mult = 2,
+      squeeze_pct = 20,
+      volume_mult = 1.5,
+      stop_atr = 1.5,
+      rr = 3,
+    } = ctx.params || {};
     const candles = ctx.candles['1h'];
-    if (!candles || candles.length < 150) return none('insufficient_history');
+    if (!candles || candles.length < Math.max(150, bb_len + 120)) return none('insufficient_history');
     const closes = candles.map((candle) => candle.close);
-    const bb = bollinger(closes, 20, 2);
+    const bb = bollinger(closes, bb_len, bb_mult);
     const atrSeries = atr(candles, 14);
     const widths = bb.middle.map((mid, i) =>
       mid && bb.upper[i] !== null ? ((bb.upper[i] - bb.lower[i]) / mid) * 100 : null,
@@ -30,24 +38,24 @@ export const s05 = defineStrategy({
     const volMedian = median(candles.slice(i - 20, i).map((candle) => candle.volume || 0));
     if (![atrValue, prevAtr].every(Number.isFinite) || !volMedian) return none('insufficient_history');
 
-    const volumeOk = (bar.volume || 0) > 1.5 * volMedian;
+    const volumeOk = (bar.volume || 0) > volume_mult * volMedian;
     const expanding = atrValue > prevAtr;
-    if (percentile <= 20 && volumeOk && expanding && bar.close > bb.upper[i]) {
-      const stop = bar.close - 1.5 * atrValue;
+    if (percentile <= squeeze_pct && volumeOk && expanding && bar.close > bb.upper[i]) {
+      const stop = bar.close - stop_atr * atrValue;
       return makeSignal('long', {
         entry: bar.close,
         stop,
-        target: bar.close + (bar.close - stop) * 3,
+        target: bar.close + (bar.close - stop) * rr,
         timeStopHours: 48,
         features: { squeezePercentile: percentile, bbWidth: currentWidth, atr: atrValue },
       });
     }
-    if (percentile <= 20 && volumeOk && expanding && bar.close < bb.lower[i]) {
-      const stop = bar.close + 1.5 * atrValue;
+    if (percentile <= squeeze_pct && volumeOk && expanding && bar.close < bb.lower[i]) {
+      const stop = bar.close + stop_atr * atrValue;
       return makeSignal('short', {
         entry: bar.close,
         stop,
-        target: bar.close - (stop - bar.close) * 3,
+        target: bar.close - (stop - bar.close) * rr,
         timeStopHours: 48,
         features: { squeezePercentile: percentile, bbWidth: currentWidth, atr: atrValue },
       });

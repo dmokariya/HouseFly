@@ -1,18 +1,33 @@
 import { computeMetrics } from './metrics.js';
 
-const MAX_GRID = 60;
+const MAX_GRID = 80;
 
-/** Cartesian product of parameter ranges, capped at 60 combinations. */
+/**
+ * Cartesian product of parameter ranges, capped at MAX_GRID combinations.
+ * A nested object expands into a nested parameters object (e.g. `strategy`).
+ */
 export function generateGrid(ranges) {
   let combos = [{}];
-  for (const [key, values] of Object.entries(ranges || {})) {
+  for (const [key, spec] of Object.entries(ranges || {})) {
     const next = [];
-    for (const combo of combos) {
-      for (const value of values) next.push({ ...combo, [key]: value });
+    if (spec && !Array.isArray(spec) && typeof spec === 'object') {
+      const subCombos = generateGrid(spec);
+      for (const combo of combos) {
+        for (const sub of subCombos) next.push({ ...combo, [key]: sub });
+      }
+    } else {
+      for (const combo of combos) {
+        for (const value of spec) next.push({ ...combo, [key]: value });
+      }
     }
     combos = next;
   }
   return combos.slice(0, MAX_GRID);
+}
+
+function countParams(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 1;
+  return Object.values(value).reduce((sum, entry) => sum + countParams(entry), 0);
 }
 
 /** Two-sided normal p-value approximation (Abramowitz & Stegun 7.1.26). */
@@ -37,7 +52,7 @@ export function selectBest({ candidates, gridSize, complexityPenalty = 0.01, alp
   const scored = candidates.map((candidate) => {
     const metrics = computeMetrics(candidate.isTrades, { allocatedCapital: candidate.capital || 10_000 });
     const validation = computeMetrics(candidate.valTrades, { allocatedCapital: candidate.capital || 10_000 });
-    const paramCount = Object.keys(candidate.params || {}).length;
+    const paramCount = countParams(candidate.params || {});
     const score = (metrics.expectancy ?? -Infinity) - complexityPenalty * paramCount;
     const t = metrics.sharpe && metrics.trades > 1 ? metrics.sharpe * Math.sqrt(metrics.trades) : 0;
     const p = normalPValue(t);

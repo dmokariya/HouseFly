@@ -29,45 +29,53 @@ export const s08 = defineStrategy({
     rr: 2.0,
   },
   evaluate(ctx) {
+    const {
+      swing_lookback = 20,
+      sweep_atr = 0.25,
+      volume_mult = 1.2,
+      wick_ratio = 0.5,
+      stop_atr = 0.5,
+      rr = 2,
+    } = ctx.params || {};
     const candles = ctx.candles['15m'];
-    if (!candles || candles.length < 30) return none('insufficient_history');
+    if (!candles || candles.length < Math.max(30, swing_lookback + 10)) return none('insufficient_history');
     const bar = last(candles);
     const atrValue = last(atr(candles, 14));
     const volMedian = median(candles.slice(-21, -1).map((candle) => candle.volume || 0));
     if (!Number.isFinite(atrValue) || !volMedian) return none('insufficient_history');
-    const volumeOk = (bar.volume || 0) > 1.2 * volMedian;
+    const volumeOk = (bar.volume || 0) > volume_mult * volMedian;
     const range = candleRange(bar);
     if (!range) return none('no_setup');
 
-    const priorSwingLow = swingLow(candles, 20, 1);
-    const priorSwingHigh = swingHigh(candles, 20, 1);
+    const priorSwingLow = swingLow(candles, swing_lookback, 1);
+    const priorSwingHigh = swingHigh(candles, swing_lookback, 1);
 
     if (
-      bar.low < priorSwingLow - 0.25 * atrValue &&
+      bar.low < priorSwingLow - sweep_atr * atrValue &&
       bar.close > priorSwingLow &&
       volumeOk &&
-      lowerWickRatio(bar) >= 0.5
+      lowerWickRatio(bar) >= wick_ratio
     ) {
-      const stop = bar.low - 0.5 * atrValue;
+      const stop = bar.low - stop_atr * atrValue;
       return makeSignal('long', {
         entry: bar.close,
         stop,
-        target: bar.close + (bar.close - stop) * 2,
+        target: bar.close + (bar.close - stop) * rr,
         timeStopHours: 12,
         features: { priorSwingLow, sweepDepth: priorSwingLow - bar.low, atr: atrValue },
       });
     }
     if (
-      bar.high > priorSwingHigh + 0.25 * atrValue &&
+      bar.high > priorSwingHigh + sweep_atr * atrValue &&
       bar.close < priorSwingHigh &&
       volumeOk &&
-      upperWickRatio(bar) >= 0.5
+      upperWickRatio(bar) >= wick_ratio
     ) {
-      const stop = bar.high + 0.5 * atrValue;
+      const stop = bar.high + stop_atr * atrValue;
       return makeSignal('short', {
         entry: bar.close,
         stop,
-        target: bar.close - (stop - bar.close) * 2,
+        target: bar.close - (stop - bar.close) * rr,
         timeStopHours: 12,
         features: { priorSwingHigh, sweepDepth: bar.high - priorSwingHigh, atr: atrValue },
       });

@@ -19,6 +19,7 @@ export const s15 = defineStrategy({
   marketTypes: ['perp', 'spot'],
   params: { wick_ratio: 0.5, stop_atr: 0.5, target: 'mid_range' },
   evaluate(ctx) {
+    const { wick_ratio = 0.5, stop_atr = 0.5 } = ctx.params || {};
     const daily = ctx.candles['1d'];
     const hourly = ctx.candles['1h'];
     if (!daily || daily.length < 2 || !hourly || hourly.length < 20) {
@@ -34,8 +35,8 @@ export const s15 = defineStrategy({
     const mid = (prior.high + prior.low) / 2;
     const features = { priorHigh: prior.high, priorLow: prior.low, midpoint: mid, atr: atrValue };
 
-    if (bar.high > prior.high && upperWickRatio(bar) >= 0.5 && bar.close < prior.high) {
-      const stop = prior.high + 0.5 * atrValue;
+    if (bar.high > prior.high && upperWickRatio(bar) >= wick_ratio && bar.close < prior.high) {
+      const stop = prior.high + stop_atr * atrValue;
       return makeSignal('short', {
         entry: bar.close,
         stop,
@@ -44,8 +45,8 @@ export const s15 = defineStrategy({
         features,
       });
     }
-    if (bar.low < prior.low && lowerWickRatio(bar) >= 0.5 && bar.close > prior.low) {
-      const stop = prior.low - 0.5 * atrValue;
+    if (bar.low < prior.low && lowerWickRatio(bar) >= wick_ratio && bar.close > prior.low) {
+      const stop = prior.low - stop_atr * atrValue;
       return makeSignal('long', {
         entry: bar.close,
         stop,

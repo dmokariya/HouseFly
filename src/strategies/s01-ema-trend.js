@@ -20,12 +20,21 @@ export const s01 = defineStrategy({
     trail_atr: 2.0,
   },
   evaluate(ctx) {
+    const {
+      ema_fast = 20,
+      ema_slow = 50,
+      ema_trend = 200,
+      adx_min = 22,
+      pullback_atr = 0.5,
+      stop_atr = 1.5,
+      rr = 2,
+    } = ctx.params || {};
     const candles = ctx.candles['1h'];
-    if (!candles || candles.length < 220) return none('insufficient_history');
+    if (!candles || candles.length < Math.max(220, ema_trend + 20)) return none('insufficient_history');
     const closes = candles.map((candle) => candle.close);
-    const fast = last(ema(closes, 20));
-    const slow = last(ema(closes, 50));
-    const trend = last(ema(closes, 200));
+    const fast = last(ema(closes, ema_fast));
+    const slow = last(ema(closes, ema_slow));
+    const trend = last(ema(closes, ema_trend));
     const atrValue = last(atr(candles, 14));
     const adxValue = last(adx(candles, 14));
     if (![fast, slow, trend, atrValue, adxValue].every(Number.isFinite)) {
@@ -34,29 +43,29 @@ export const s01 = defineStrategy({
     const bar = candles[candles.length - 1];
     const upStack = fast > slow && slow > trend && bar.close > trend;
     const downStack = fast < slow && slow < trend && bar.close < trend;
-    const pulledUp = bar.low <= fast + 0.5 * atrValue && bar.close > fast && bar.close > bar.open;
-    const pulledDown = bar.high >= fast - 0.5 * atrValue && bar.close < fast && bar.close < bar.open;
+    const pulledUp = bar.low <= fast + pullback_atr * atrValue && bar.close > fast && bar.close > bar.open;
+    const pulledDown = bar.high >= fast - pullback_atr * atrValue && bar.close < fast && bar.close < bar.open;
 
-    if (upStack && adxValue >= 22 && pulledUp) {
-      const stop = swingLow(candles, 10) - 1.5 * atrValue;
+    if (upStack && adxValue >= adx_min && pulledUp) {
+      const stop = swingLow(candles, 10) - stop_atr * atrValue;
       const entry = bar.close;
       return makeSignal('long', {
         entry,
         stop,
-        target: entry + (entry - stop) * 2,
+        target: entry + (entry - stop) * rr,
         timeStopHours: 48,
-        features: { ema20: fast, ema50: slow, ema200: trend, adx: adxValue, atr: atrValue },
+        features: { emaFast: fast, emaSlow: slow, emaTrend: trend, adx: adxValue, atr: atrValue },
       });
     }
-    if (downStack && adxValue >= 22 && pulledDown) {
-      const stop = swingHigh(candles, 10) + 1.5 * atrValue;
+    if (downStack && adxValue >= adx_min && pulledDown) {
+      const stop = swingHigh(candles, 10) + stop_atr * atrValue;
       const entry = bar.close;
       return makeSignal('short', {
         entry,
         stop,
-        target: entry - (stop - entry) * 2,
+        target: entry - (stop - entry) * rr,
         timeStopHours: 48,
-        features: { ema20: fast, ema50: slow, ema200: trend, adx: adxValue, atr: atrValue },
+        features: { emaFast: fast, emaSlow: slow, emaTrend: trend, adx: adxValue, atr: atrValue },
       });
     }
     return none('no_setup');

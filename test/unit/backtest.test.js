@@ -279,3 +279,32 @@ test('funding accrues nothing when the series has no funding history', () => {
   assert.equal(result.trades.length, 1);
   assert.equal(result.trades[0].funding_cost, 0);
 });
+
+test('simulateStrategy merges strategy parameter overrides into the evaluate context', () => {
+  const seen = [];
+  const probe = {
+    id: 'S01',
+    primary: '1h',
+    regimes: ['BULLISH'],
+    marketTypes: ['perp'],
+    params: { threshold: 5 },
+    evaluate(ctx) {
+      seen.push(ctx.params.threshold);
+      return { action: 'none', reason: 'probe' };
+    },
+  };
+  simulateStrategy({
+    strategy: probe,
+    symbol: 'BTCUSD',
+    marketType: 'perp',
+    product: { contract_value: '1' },
+    ticker: {},
+    series: series({ n: 320 }),
+    model: model(),
+    risk,
+    tradeParams: { strategy: { threshold: 9 } },
+    startTs: 0,
+  });
+  assert.ok(seen.length > 0);
+  assert.ok(seen.every((value) => value === 9));
+});

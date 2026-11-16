@@ -20,6 +20,7 @@ export const s11 = defineStrategy({
   marketTypes: ['perp', 'spot'],
   params: { z_entry: 2.0, z_exit: 0.0, adx_max: 20, stop_atr: 2.0 },
   evaluate(ctx) {
+    const { z_entry = 2, adx_max = 20, stop_atr = 2 } = ctx.params || {};
     const candles = ctx.candles['15m'];
     if (!candles || candles.length < 40) return none('insufficient_history');
     const bar = last(candles);
@@ -39,10 +40,10 @@ export const s11 = defineStrategy({
       return none('insufficient_history');
     }
     const z = (bar.close - vwap) / sd;
-    if (adxValue >= 20) return none('trend_too_strong');
+    if (adxValue >= adx_max) return none('trend_too_strong');
 
-    if (z <= -2) {
-      const stop = bar.close - 2 * atrValue;
+    if (z <= -z_entry) {
+      const stop = bar.close - stop_atr * atrValue;
       return makeSignal('long', {
         entry: bar.close,
         stop,
@@ -51,8 +52,8 @@ export const s11 = defineStrategy({
         features: { z, vwap, adx: adxValue, sd },
       });
     }
-    if (z >= 2) {
-      const stop = bar.close + 2 * atrValue;
+    if (z >= z_entry) {
+      const stop = bar.close + stop_atr * atrValue;
       return makeSignal('short', {
         entry: bar.close,
         stop,

@@ -11,10 +11,11 @@ export const s09 = defineStrategy({
   marketTypes: ['perp', 'spot'],
   params: { rsi_len: 2, rsi_low: 10, rsi_high: 90, stop_atr: 2.0, target: 'ema20' },
   evaluate(ctx) {
+    const { rsi_len = 2, rsi_low = 10, rsi_high = 90, stop_atr = 2 } = ctx.params || {};
     const candles = ctx.candles['15m'];
     if (!candles || candles.length < 220) return none('insufficient_history');
     const closes = candles.map((candle) => candle.close);
-    const rsiSeries = rsi(closes, 2);
+    const rsiSeries = rsi(closes, rsi_len);
     const rsiValue = last(rsiSeries);
     const ema20 = last(ema(closes, 20));
     const ema200 = last(ema(closes, 200));
@@ -27,8 +28,8 @@ export const s09 = defineStrategy({
     const longContext = bar.close > ema200 || adxValue < 20;
     const shortContext = bar.close < ema200 || adxValue < 20;
 
-    if (rsiValue < 10 && longContext) {
-      const stop = bar.close - 2 * atrValue;
+    if (rsiValue < rsi_low && longContext) {
+      const stop = bar.close - stop_atr * atrValue;
       const oneR = bar.close + (bar.close - stop);
       const target = ema20 > bar.close ? Math.min(ema20, oneR) : oneR;
       return makeSignal('long', {
@@ -39,8 +40,8 @@ export const s09 = defineStrategy({
         features: { rsi2: rsiValue, ema20, ema200, adx: adxValue, atr: atrValue },
       });
     }
-    if (rsiValue > 90 && shortContext) {
-      const stop = bar.close + 2 * atrValue;
+    if (rsiValue > rsi_high && shortContext) {
+      const stop = bar.close + stop_atr * atrValue;
       const oneR = bar.close - (stop - bar.close);
       const target = ema20 < bar.close ? Math.max(ema20, oneR) : oneR;
       return makeSignal('short', {

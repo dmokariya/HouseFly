@@ -190,6 +190,9 @@ export function createApiRouter(context) {
         if (Array.isArray(body.strategies) && body.strategies.length) {
           options.strategies = body.strategies.filter((id) => /^S\d{2}$/.test(id));
         }
+        if (Array.isArray(body.optimizeStrategies) && body.optimizeStrategies.length) {
+          options.optimizeStrategies = body.optimizeStrategies.filter((id) => /^S\d{2}$/.test(id));
+        }
         const result = context.backtests.start(options);
         return sendJson(res, result.started ? 202 : 409, { ok: result.started, ...result });
       }
