@@ -179,3 +179,64 @@ test('backtest service runs in a worker and persists a report', async (t) => {
   assert.equal(report.status, 200);
   assert.match(await report.text(), /HOUSEFLY backtest diagnostics/);
 });
+
+test('wallet, positions, AutoTrader and Break APIs are wired', async (t) => {
+  const root = makeTempRoot();
+  const { app, base } = await bootFrom(root);
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+
+  const wallet = await json(base, '/api/wallet');
+  assert.equal(wallet.res.status, 200);
+  assert.equal(wallet.body.wallet.usd.available, 10_000);
+  assert.equal(wallet.body.wallet.inr.available, 100_000);
+  assert.equal(wallet.body.wallet.simulation, true);
+
+  const deposit = await json(base, '/api/wallet/deposit', {
+    method: 'POST',
+    body: JSON.stringify({ asset: 'USD', amount: 500 }),
+  });
+  assert.equal(deposit.res.status, 200);
+  assert.equal(deposit.body.wallet.usd.available, 10_500);
+
+  const tooMuch = await json(base, '/api/wallet/withdraw', {
+    method: 'POST',
+    body: JSON.stringify({ asset: 'USD', amount: 1e9 }),
+  });
+  assert.equal(tooMuch.res.status, 409);
+  assert.equal(tooMuch.body.error, 'insufficient_balance');
+
+  const positions = await json(base, '/api/positions');
+  assert.deepEqual(positions.body.positions, []);
+
+  const autoOff = await json(base, '/api/autotrader', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'start' }),
+  });
+  assert.equal(autoOff.res.status, 409);
+  assert.equal(autoOff.body.error, 'POWER_OFF');
+
+  const breakStart = await json(base, '/api/break/start', {
+    method: 'POST',
+    body: JSON.stringify({ dispositions: [] }),
+  });
+  assert.equal(breakStart.res.status, 200);
+  assert.equal(breakStart.body.break.active, true);
+
+  const autoDuringBreak = await json(base, '/api/autotrader', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'start' }),
+  });
+  assert.equal(autoDuringBreak.res.status, 409);
+
+  const resume = await json(base, '/api/break/resume', { method: 'POST', body: '{}' });
+  assert.equal(resume.res.status, 200);
+  assert.equal(resume.body.break.active, false);
+
+  const status = await json(base, '/api/status');
+  assert.equal(status.body.status.autoTrader, 'off');
+  assert.equal(status.body.status.break, false);
+  assert.ok(status.body.status.wallet.usd.available > 0);
+});

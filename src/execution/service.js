@@ -1,0 +1,230 @@
+import { BrokerError } from '../execution/paper-broker.js';
+
+/**
+ * Paper execution: sizes signals, respects the approved caps, opens/closes positions and
+ * tracks MFE/MAE. No live order path is reachable from here.
+ */
+export function createExecutionService({ repos, broker, config, getQuote, connections, logger }) {
+  const risk = config.riskLimits;
+
+  function walletEquity(marketType) {
+    if (marketType === 'perp') {
+      const usd = repos.wallet.get('USD') || { available: 0, reserved: 0 };
+      return { equity: usd.available + usd.reserved, available: usd.available };
+    }
+    const inr = repos.wallet.get('INR') || { available: 0 };
+    return { equity: inr.available, available: inr.available };
+  }
+
+  function sizeSignal(signal) {
+    const product = repos.market.getProduct(signal.symbol);
+    if (!product) return { ok: false, reason: 'unknown_product' };
+    const quote = getQuote(signal.symbol);
+    if (!quote) return { ok: false, reason: 'quote_unavailable' };
+    const stop = Number(signal.stop);
+    const entry = quote.mid;
+    if (!Number.isFinite(stop)) return { ok: false, reason: 'invalid_stop' };
+    if (signal.side === 'long' && stop >= entry) return { ok: false, reason: 'stop_above_entry' };
+    if (signal.side === 'short' && stop <= entry) return { ok: false, reason: 'stop_below_entry' };
+    const stopDistance = Math.abs(entry - stop);
+    if (!(stopDistance > 0)) return { ok: false, reason: 'invalid_stop' };
+
+    const { equity, available } = walletEquity(product.market_type);
+    const riskAmount = equity * (risk.risk_per_trade_pct / 100);
+    const maxNotional = equity * (risk.max_position_notional_pct / 100);
+    const contractValue = product.market_type === 'perp' ? Number(product.contract_value) || 1 : 1;
+    let qty = product.market_type === 'perp' ? riskAmount / (stopDistance * contractValue) : riskAmount / stopDistance;
+    const capQty = maxNotional / (entry * contractValue);
+    if (qty > capQty) qty = capQty;
+    const notional = qty * entry * contractValue;
+    if (!(qty > 0) || !(notional > 1)) return { ok: false, reason: 'size_too_small' };
+
+    const leverage = product.market_type === 'perp' ? Math.min(3, risk.max_leverage) : 1;
+    const margin = product.market_type === 'perp' ? notional / leverage : notional;
+    const fee = notional * (Number(product.taker_fee) || 0);
+    if (product.market_type === 'perp' && margin + fee > available + 1e-9) {
+      return { ok: false, reason: 'insufficient_margin' };
+    }
+    if (product.market_type === 'spot' && margin + fee > available + 1e-9) {
+      return { ok: false, reason: 'insufficient_cash' };
+    }
+    return {
+      ok: true,
+      product,
+      quote,
+      qty,
+      notional,
+      margin,
+      leverage,
+      entry,
+      stop,
+      target: signal.target ?? null,
+      timeStopHours: signal.timeStopHours ?? null,
+    };
+  }
+
+  function openFromSignal(signal, { actor = 'autotrader' } = {}) {
+    if (!signal) return { ok: false, reason: 'no_signal' };
+    if (repos.positions.openForStrategy(signal.strategy_id, signal.symbol)) {
+      return { ok: false, reason: 'already_open' };
+    }
+    if (repos.positions.openCount() >= risk.max_concurrent_positions) {
+      return { ok: false, reason: 'max_positions' };
+    }
+    const sized = sizeSignal(signal);
+    if (!sized.ok) return sized;
+    try {
+      const result = broker.open({
+        symbol: signal.symbol,
+        side: signal.side,
+        qty: sized.qty,
+        strategyId: signal.strategy_id,
+        signalId: signal.id,
+        stop: sized.stop,
+        target: sized.target,
+        regime: signal.regime,
+        timeStopHours: sized.timeStopHours,
+        actor,
+      });
+      connections?.subscribeTickers?.([signal.symbol]);
+      return { ok: true, ...result, sized };
+    } catch (err) {
+      if (err instanceof BrokerError) return { ok: false, reason: err.code, error: err.message };
+      throw err;
+    }
+  }
+
+  function closePosition(id, reason = 'manual', actor = 'user') {
+    return broker.close(id, { reason, actor });
+  }
+
+  function manage() {
+    const closed = [];
+    for (const position of repos.positions.open()) {
+      const quote = getQuote(position.symbol);
+      if (!quote) continue;
+      const contractValue =
+        position.market_type === 'perp'
+          ? Number(repos.market.getProduct(position.symbol)?.contract_value) || 1
+          : 1;
+      const favorable =
+        position.side === 'long'
+          ? quote.mid >= position.entry_price
+            ? quote.mid
+            : position.entry_price
+          : quote.mid <= position.entry_price
+            ? quote.mid
+            : position.entry_price;
+      const adverse =
+        position.side === 'long'
+          ? Math.min(quote.mid, position.entry_price)
+          : Math.max(quote.mid, position.entry_price);
+      const mfePct = Math.max(
+        position.mfe_pct || 0,
+        ((favorable - position.entry_price) / position.entry_price) * 100,
+      );
+      const maePct = Math.min(
+        position.mae_pct || 0,
+        ((adverse - position.entry_price) / position.entry_price) * 100,
+      );
+      repos.positions.mark(position.id, { lastPrice: quote.mid, mfePct, maePct });
+      if (position.manual) continue;
+
+      const long = position.side === 'long';
+      let reason = null;
+      if (position.market_type === 'perp' && position.liquidation) {
+        if ((long && quote.mid <= position.liquidation) || (!long && quote.mid >= position.liquidation)) {
+          reason = 'liquidation';
+        }
+      }
+      if (!reason && position.stop) {
+        if ((long && quote.mid <= position.stop) || (!long && quote.mid >= position.stop)) reason = 'stop';
+      }
+      if (!reason && position.target) {
+        if ((long && quote.mid >= position.target) || (!long && quote.mid <= position.target)) reason = 'target';
+      }
+      if (!reason && position.time_stop_hours) {
+        if (Date.now() - position.opened_at >= position.time_stop_hours * 3_600_000) reason = 'time';
+      }
+      if (reason) {
+        try {
+          closed.push(closePosition(position.id, reason, 'position_manager'));
+        } catch (err) {
+          logger.warn('paper exit failed', { positionId: position.id, error: err.message });
+        }
+      }
+    }
+    return closed;
+  }
+
+  function unrealized(position, quote) {
+    const contractValue =
+      position.market_type === 'perp'
+        ? Number(repos.market.getProduct(position.symbol)?.contract_value) || 1
+        : 1;
+    const direction = position.side === 'long' ? 1 : -1;
+    return (quote.mid - position.entry_price) * position.qty * contractValue * direction;
+  }
+
+  function openPositionsView() {
+    return repos.positions.open().map((position) => {
+      const quote = getQuote(position.symbol);
+      const mark = quote?.mid ?? position.last_price ?? position.entry_price;
+      const pnl = quote ? unrealized(position, quote) : 0;
+      const investment = position.margin || position.notional;
+      return {
+        ...position,
+        mark,
+        unrealized_pnl: pnl,
+        roi_pct: investment ? (pnl / investment) * 100 : null,
+        age_seconds: Math.round((Date.now() - position.opened_at) / 1000),
+      };
+    });
+  }
+
+  function walletSummary() {
+    const usd = repos.wallet.get('USD') || { available: 0, reserved: 0 };
+    const inr = repos.wallet.get('INR') || { available: 0, reserved: 0 };
+    const coins = repos.wallet
+      .all()
+      .filter((row) => !['USD', 'INR'].includes(row.asset))
+      .map((row) => {
+        const quote = getQuote(`${row.asset}_INR`) || null;
+        const price = quote?.mid ?? null;
+        return {
+          asset: row.asset,
+          qty: row.available,
+          price_inr: price,
+          value_inr: price ? price * row.available : null,
+        };
+      });
+    const open = openPositionsView();
+    const perpUnrealized = open
+      .filter((position) => position.market_type === 'perp')
+      .reduce((sum, position) => sum + position.unrealized_pnl, 0);
+    const spotUnrealized = open
+      .filter((position) => position.market_type === 'spot')
+      .reduce((sum, position) => sum + position.unrealized_pnl, 0);
+    const coinValue = coins.reduce((sum, coin) => sum + (coin.value_inr || 0), 0);
+    return {
+      usd: { available: usd.available, reserved: usd.reserved, equity: usd.available + usd.reserved + perpUnrealized },
+      inr: { available: inr.available, equity: inr.available + coinValue + spotUnrealized },
+      coins,
+      perpUnrealized,
+      spotUnrealized,
+      openPositions: open.length,
+      tdsWarning: 'Spot TDS is not modelled; live spot proceeds would be lower.',
+      simulation: true,
+    };
+  }
+
+  return {
+    sizeSignal,
+    openFromSignal,
+    closePosition,
+    manage,
+    openPositionsView,
+    walletSummary,
+    unrealized,
+  };
+}

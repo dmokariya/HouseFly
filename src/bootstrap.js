@@ -12,6 +12,14 @@ import { createPositionsRepository } from './db/repositories/positions.js';
 import { createMarketRepository } from './db/repositories/market.js';
 import { createStrategyRepository } from './db/repositories/strategies.js';
 import { createBacktestRepository } from './db/repositories/backtest.js';
+import { createWalletRepository } from './db/repositories/wallet.js';
+import { createOrdersRepository } from './db/repositories/orders.js';
+import { createBreakRepository } from './db/repositories/break.js';
+import { createQuoteProvider } from './execution/quotes.js';
+import { createPaperBroker } from './execution/paper-broker.js';
+import { createExecutionService } from './execution/service.js';
+import { createBreakEngine } from './engine/break.js';
+import { createAutoTrader } from './engine/autotrader.js';
 import { createScheduler } from './engine/scheduler.js';
 import { createPowerEngine } from './engine/power.js';
 import { createHealthMonitor } from './engine/health.js';
@@ -61,7 +69,23 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     market: createMarketRepository(db),
     strategies: createStrategyRepository(db),
     backtest: createBacktestRepository(db),
+    wallet: createWalletRepository(db),
+    orders: createOrdersRepository(db),
+    break: createBreakRepository(db),
   };
+
+  const seededUsd = repos.wallet.get('USD');
+  const seededInr = repos.wallet.get('INR');
+  repos.wallet.ensure('USD', 10_000);
+  repos.wallet.ensure('INR', 100_000);
+  if (!seededUsd || !seededInr) {
+    repos.audit.append({
+      actor: 'system',
+      action: 'paper_wallet_seeded',
+      subject: 'wallets',
+      detail: { usd: seededUsd ? null : 10_000, inr: seededInr ? null : 100_000 },
+    });
+  }
 
   if (!config.riskStatus.ok) {
     repos.audit.append({
@@ -91,6 +115,30 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     credentials: readDeltaCredentials({ rootDir, env }),
     logger,
   });
+  const quoteProvider = createQuoteProvider({ repos, connections, costs: config.costs });
+  const broker = createPaperBroker({
+    db,
+    repos,
+    config,
+    getQuote: quoteProvider.getQuote,
+    logger,
+  });
+  const execution = createExecutionService({
+    repos,
+    broker,
+    config,
+    getQuote: quoteProvider.getQuote,
+    connections,
+    logger,
+  });
+  let autoTrader = null;
+  const breakEngine = createBreakEngine({
+    repos,
+    audit: repos.audit,
+    execution,
+    autoTrader: { stop: (options) => autoTrader?.stop(options) },
+    logger,
+  });
   const power = createPowerEngine({
     appState: repos.appState,
     audit: repos.audit,
@@ -100,9 +148,19 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     safeMode,
     onPowerOn: () => connections.start(),
     onPowerOff: () => {
+      autoTrader?.stop({ actor: 'power_off' });
       connections.stop();
-      backtests.close();
+      backtests?.close();
     },
+  });
+  autoTrader = createAutoTrader({
+    appState: repos.appState,
+    audit: repos.audit,
+    repos,
+    execution,
+    breakEngine,
+    power,
+    logger,
   });
   const healthMonitor = createHealthMonitor({
     db,
@@ -132,10 +190,19 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     return { prunedEvents: changes };
   });
   scheduler.register('egress', 60_000, () => connections.checkEgress());
-  scheduler.register('market', 300_000, () =>
-    config.runtime.disableNetwork ? { skipped: 'network_disabled' } : market.refreshAll(),
-  );
+  scheduler.register('market', 300_000, async () => {
+    if (config.runtime.disableNetwork) return { skipped: 'network_disabled' };
+    const summary = await market.refreshAll();
+    const eligible = repos.market
+      .latestUniverse()
+      .rows.filter((row) => row.eligible)
+      .map((row) => row.symbol);
+    connections.subscribeTickers(eligible);
+    return summary;
+  });
   scheduler.register('strategies', 300_000, () => runner.runNow());
+  scheduler.register('positions', 5_000, () => execution.manage());
+  scheduler.register('autotrader', 15_000, () => autoTrader.run());
 
   power.boot();
 
@@ -161,6 +228,12 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     market,
     runner,
     backtests,
+    wallet: repos.wallet,
+    broker,
+    execution,
+    autoTrader,
+    breakEngine,
+    quoteProvider,
     safeMode,
     integrityOk,
     migrationResult,

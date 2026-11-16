@@ -64,6 +64,10 @@ export function createApiRouter(context) {
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
       },
       power: p,
+      autoTrader: context.autoTrader.isOn() ? 'on' : 'off',
+      break: Boolean(context.breakEngine.active()),
+      wallet: context.execution.walletSummary(),
+      openPositions: repos.positions.openCount(),
       risk: {
         ok: config.riskStatus.ok,
         actualHash: config.riskStatus.actualHash,
@@ -218,6 +222,195 @@ export function createApiRouter(context) {
         if (!runId) return sendJson(res, 400, { ok: false, error: 'runId_required' });
         const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit') || 1000)));
         return sendJson(res, 200, { ok: true, trades: repos.backtest.listTrades(runId, limit) });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/wallet') {
+        return sendJson(res, 200, {
+          ok: true,
+          wallet: context.execution.walletSummary(),
+          ledger: repos.wallet.ledgerRows(100),
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/wallet/deposit') {
+        const body = await readJsonBody(req);
+        const asset = String(body.asset || '').toUpperCase();
+        const amount = Number(body.amount);
+        if (!/^[A-Z0-9]{2,10}$/.test(asset)) {
+          return sendJson(res, 400, { ok: false, error: 'invalid_asset' });
+        }
+        if (!(amount > 0) || amount > 1e9) {
+          return sendJson(res, 400, { ok: false, error: 'invalid_amount' });
+        }
+        repos.wallet.credit(asset, amount, { type: 'deposit', note: body.note || 'paper deposit' });
+        repos.audit.append({
+          actor: 'user',
+          action: 'paper_deposit',
+          subject: asset,
+          detail: { amount, note: body.note || null },
+        });
+        return sendJson(res, 200, { ok: true, wallet: context.execution.walletSummary() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/wallet/withdraw') {
+        const body = await readJsonBody(req);
+        const asset = String(body.asset || '').toUpperCase();
+        const amount = Number(body.amount);
+        if (!/^[A-Z0-9]{2,10}$/.test(asset)) {
+          return sendJson(res, 400, { ok: false, error: 'invalid_asset' });
+        }
+        if (!(amount > 0) || amount > 1e9) {
+          return sendJson(res, 400, { ok: false, error: 'invalid_amount' });
+        }
+        const remaining = repos.wallet.debit(asset, amount, {
+          type: 'withdraw',
+          note: body.note || 'paper withdrawal',
+        });
+        if (remaining === null) {
+          return sendJson(res, 409, { ok: false, error: 'insufficient_balance' });
+        }
+        repos.audit.append({
+          actor: 'user',
+          action: 'paper_withdraw',
+          subject: asset,
+          detail: { amount, note: body.note || null },
+        });
+        return sendJson(res, 200, { ok: true, wallet: context.execution.walletSummary() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/paper/order') {
+        const body = await readJsonBody(req);
+        const symbol = String(body.symbol || '').toUpperCase();
+        const side = body.side === 'short' ? 'short' : 'long';
+        const product = repos.market.getProduct(symbol);
+        if (!product) return sendJson(res, 404, { ok: false, error: 'unknown_product' });
+        if (product.market_type === 'spot' && side === 'short') {
+          return sendJson(res, 409, { ok: false, error: 'spot_long_only' });
+        }
+        if (repos.positions.openCount() >= config.riskLimits.max_concurrent_positions) {
+          return sendJson(res, 409, { ok: false, error: 'max_positions' });
+        }
+        const quote = context.quoteProvider.getQuote(symbol);
+        if (!quote) return sendJson(res, 409, { ok: false, error: 'quote_unavailable' });
+        const contractValue = product.market_type === 'perp' ? Number(product.contract_value) || 1 : 1;
+        const equity =
+          product.market_type === 'perp'
+            ? (repos.wallet.get('USD')?.available || 0) + (repos.wallet.get('USD')?.reserved || 0)
+            : repos.wallet.get('INR')?.available || 0;
+        const maxNotional = equity * (config.riskLimits.max_position_notional_pct / 100);
+        let notional = Number(body.notional);
+        if (!(notional > 0)) {
+          const qty = Number(body.qty);
+          if (!(qty > 0)) return sendJson(res, 400, { ok: false, error: 'notional_required' });
+          notional = qty * quote.mid * contractValue;
+        }
+        if (notional > maxNotional + 1e-9) {
+          return sendJson(res, 409, {
+            ok: false,
+            error: 'notional_cap',
+            message: `Maximum manual notional is ${maxNotional.toFixed(2)}`,
+          });
+        }
+        const qty = notional / (quote.mid * contractValue);
+        try {
+          const result = context.broker.open({
+            symbol,
+            side,
+            qty,
+            strategyId: null,
+            signalId: null,
+            stop: body.stop ? Number(body.stop) : null,
+            target: body.target ? Number(body.target) : null,
+            regime: 'MANUAL',
+            timeStopHours: null,
+          });
+          context.repos.positions.setManual(result.position.id, true);
+          repos.audit.append({
+            actor: 'user',
+            action: 'paper_manual_order',
+            subject: symbol,
+            detail: { side, qty, notional, positionId: result.position.id },
+          });
+          return sendJson(res, 200, {
+            ok: true,
+            position: context.repos.positions.get(result.position.id),
+            order: result.order,
+          });
+        } catch (err) {
+          return sendJson(res, err.status || 409, {
+            ok: false,
+            error: err.code || 'order_failed',
+            message: err.message,
+            details: err.details || null,
+          });
+        }
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/positions') {
+        const status = url.searchParams.get('status') || 'open';
+        if (status === 'closed') {
+          return sendJson(res, 200, { ok: true, positions: repos.positions.closed(200) });
+        }
+        return sendJson(res, 200, { ok: true, positions: context.execution.openPositionsView() });
+      }
+
+      const closePositionRoute = url.pathname.match(/^\/api\/positions\/(\d+)\/close$/);
+      if (req.method === 'POST' && closePositionRoute) {
+        const positionId = Number(closePositionRoute[1]);
+        const position = context.execution.closePosition(positionId, 'manual', 'user');
+        repos.audit.append({
+          actor: 'user',
+          action: 'position_closed_manual',
+          subject: `position/${positionId}`,
+          detail: { netPnl: position.net_pnl },
+        });
+        return sendJson(res, 200, { ok: true, position });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/orders') {
+        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 100)));
+        return sendJson(res, 200, { ok: true, orders: repos.orders.list(limit) });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/autotrader') {
+        return sendJson(res, 200, {
+          ok: true,
+          autoTrader: context.autoTrader.isOn() ? 'on' : 'off',
+          break: Boolean(context.breakEngine.active()),
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/autotrader') {
+        const body = await readJsonBody(req);
+        if (body.action === 'start') {
+          context.autoTrader.start({ actor: 'user' });
+        } else if (body.action === 'stop') {
+          context.autoTrader.stop({ actor: 'user' });
+        } else {
+          return sendJson(res, 400, { ok: false, error: 'invalid_action' });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          autoTrader: context.autoTrader.isOn() ? 'on' : 'off',
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/break') {
+        return sendJson(res, 200, { ok: true, break: context.breakEngine.status() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/break/start') {
+        const body = await readJsonBody(req);
+        const status = context.breakEngine.start({
+          dispositions: Array.isArray(body.dispositions) ? body.dispositions : [],
+          actor: 'user',
+        });
+        return sendJson(res, 200, { ok: true, break: status });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/break/resume') {
+        const status = context.breakEngine.resume({ actor: 'user' });
+        return sendJson(res, 200, { ok: true, break: status });
       }
 
       if (req.method === 'GET' && url.pathname === '/api/market/summary') {

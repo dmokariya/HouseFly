@@ -1,0 +1,91 @@
+export class TraderError extends Error {
+  constructor(code, message, status = 409, details = {}) {
+    super(message);
+    this.name = 'TraderError';
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+/**
+ * AutoTrader controls new paper entries only. Position management keeps running while
+ * AutoTrader is off. Entries are blocked by Power OFF, Break mode and the risk caps.
+ */
+export function createAutoTrader({ appState, audit, repos, execution, breakEngine, power, logger }) {
+  function isOn() {
+    return appState.get('auto_trader', 'off') === 'on';
+  }
+
+  function start({ actor = 'user' } = {}) {
+    if (power.snapshot().power !== 'on') {
+      throw new TraderError('POWER_OFF', 'Power ON is required before AutoTrader can start', 409);
+    }
+    if (breakEngine.active()) {
+      throw new TraderError('BREAK_ACTIVE', 'AutoTrader cannot start during Break', 409);
+    }
+    appState.set('auto_trader', 'on');
+    audit.append({ actor, action: 'autotrader_start' });
+    logger.info('autotrader started');
+    return { autoTrader: 'on' };
+  }
+
+  function stop({ actor = 'user' } = {}) {
+    if (!isOn()) return { autoTrader: 'off' };
+    appState.set('auto_trader', 'off');
+    audit.append({ actor, action: 'autotrader_stop' });
+    logger.info('autotrader stopped');
+    return { autoTrader: 'off' };
+  }
+
+  function run() {
+    if (!isOn()) return { skipped: 'off' };
+    if (power.snapshot().power !== 'on') return { skipped: 'power_off' };
+    if (breakEngine.active()) return { skipped: 'break' };
+
+    const cutoff = Date.now() - 20 * 60_000;
+    // Paper mode trades every shadow entry that passed the regime/market filters, including
+    // cells that are not live-eligible yet. This is how spot and gated cells collect forward
+    // evidence. Live eligibility remains a hard requirement for real orders in M8.
+    const signals = repos.strategies
+      .listSignals({ limit: 300 })
+      .filter(
+        (signal) =>
+          signal.status === 'shadow' &&
+          signal.ts >= cutoff &&
+          ['long', 'short'].includes(signal.side),
+      );
+    if (!signals.length) return { skipped: 'no_signals' };
+
+    const seen = new Set();
+    const opened = [];
+    const rejected = [];
+    for (const signal of signals) {
+      const key = `${signal.strategy_id}|${signal.symbol}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (repos.orders.bySignal(signal.id)) continue;
+      if (opened.length >= 3) break;
+      const result = execution.openFromSignal(signal, { actor: 'autotrader' });
+      if (result.ok) {
+        opened.push({
+          positionId: result.position.id,
+          symbol: signal.symbol,
+          side: signal.side,
+          strategy: signal.strategy_id,
+        });
+        audit.append({
+          actor: 'autotrader',
+          action: 'paper_entry',
+          subject: `${signal.strategy_id}/${signal.symbol}`,
+          detail: { positionId: result.position.id, side: signal.side, qty: result.position.qty },
+        });
+      } else {
+        rejected.push({ signal: signal.id, symbol: signal.symbol, reason: result.reason });
+      }
+    }
+    return { opened: opened.length, positions: opened, rejected };
+  }
+
+  return { start, stop, run, isOn };
+}

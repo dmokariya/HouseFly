@@ -118,5 +118,15 @@ export function createDeltaConnections({ config, credentials, logger }) {
     };
   }
 
-  return { start, stop, snapshot, checkEgress, client, clock, limiter };
+  return {
+    start,
+    stop,
+    snapshot,
+    checkEgress,
+    client,
+    clock,
+    limiter,
+    getTicker: (symbol) => publicSocket?.getTicker(symbol) || null,
+    subscribeTickers: (symbols) => publicSocket?.subscribeTickers(symbols) || [],
+  };
 }

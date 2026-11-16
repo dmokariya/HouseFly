@@ -38,6 +38,9 @@ const backtests = {
   pollTimer: null,
 };
 
+const tradesState = { mode: 'open', rows: [] };
+const walletState = { data: null, ledger: [] };
+
 const istClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
   hour: '2-digit',
@@ -146,7 +149,19 @@ function render(status) {
   powerBtn.title = p.safeMode ? 'Blocked by SAFE MODE' : '';
 
   setText('powerState', p.power.toUpperCase(), p.power === 'on' ? 'ok' : '');
-  setText('autoTraderState', p.autoTrader.toUpperCase(), p.autoTrader === 'on' ? 'ok' : '');
+  const autoOn = status.autoTrader === 'on';
+  setText('autoTraderState', autoOn ? 'ON' : 'OFF', autoOn ? 'ok' : '');
+  const autoBtn = $('autoBtn');
+  if (autoBtn) {
+    autoBtn.textContent = autoOn ? 'AutoTrader ON' : 'AutoTrader OFF';
+    autoBtn.className = `btn${autoOn ? ' auto-on' : ''}`;
+    autoBtn.disabled = p.power !== 'on' && !autoOn;
+  }
+  const breakBtn = $('breakBtn');
+  if (breakBtn) {
+    breakBtn.textContent = status.break ? 'Resume Break' : 'Take Break';
+    breakBtn.disabled = p.power !== 'on' && !status.break;
+  }
   setText('schedulerState', p.scheduler.running ? 'RUNNING' : 'STOPPED', p.scheduler.running ? 'ok' : '');
   setText('taskCount', String(p.scheduler.tasks.length));
   setText('uptime', duration(status.server.uptimeSec));
@@ -296,7 +311,7 @@ function render(status) {
   setText('sbWs', `WS pub ${pub.state}${priv.state && priv.state !== 'stopped' ? ` · priv ${priv.state}` : ''}`, stateClass(pub.state));
   setText('sbClock', `Clock ${skew === null || skew === undefined ? '—' : `${skew}ms`}`, Math.abs(skew || 0) <= 3000 ? 'ok' : 'bad');
   setText('sbQuota', `Quota ${conn.rate ? `${conn.rate.used}/${conn.rate.limit}` : '—'}`, '');
-  setText('sbMode', `Mode ${status.app.mode.toUpperCase()}`);
+  setText('sbMode', `Mode ${status.app.mode.toUpperCase()} · Auto ${autoOn ? 'ON' : 'OFF'} · Break ${status.break ? 'ON' : 'OFF'}`);
   setText('sbRisk', `Risk ${status.risk.ok ? '●' : '✕'} ${String(status.risk.actualHash).slice(0, 8)}`, status.risk.ok ? 'ok' : 'bad');
   setText('sbVersion', `v${status.app.version}`);
 }
@@ -373,17 +388,23 @@ function openAckDialog() {
 
 /* ---------- views ---------- */
 function switchView(name) {
-  const target = ['explorer', 'market', 'strategies'].includes(name) ? name : 'overview';
+  const target = ['explorer', 'market', 'strategies', 'trades', 'wallet'].includes(name)
+    ? name
+    : 'overview';
   for (const button of document.querySelectorAll('.tab')) {
     button.classList.toggle('is-active', button.dataset.view === target);
   }
   $('view-overview').classList.toggle('hidden', target !== 'overview');
   $('view-market').classList.toggle('hidden', target !== 'market');
   $('view-strategies').classList.toggle('hidden', target !== 'strategies');
+  $('view-trades').classList.toggle('hidden', target !== 'trades');
+  $('view-wallet').classList.toggle('hidden', target !== 'wallet');
   $('view-explorer').classList.toggle('hidden', target !== 'explorer');
   if (target === 'explorer') ensureExplorer().catch((err) => toast(err.message, 'error'));
   if (target === 'market') ensureMarket().catch((err) => toast(err.message, 'error'));
   if (target === 'strategies') ensureStrategies().catch((err) => toast(err.message, 'error'));
+  if (target === 'trades') loadTrades().catch((err) => toast(err.message, 'error'));
+  if (target === 'wallet') loadWallet().catch((err) => toast(err.message, 'error'));
   if (location.hash !== `#${target}`) history.replaceState(null, '', `#${target}`);
 }
 
@@ -940,6 +961,335 @@ function startBacktestPolling() {
   backtests.pollTimer = setInterval(tick, 2000);
 }
 
+/* ---------- Trades ---------- */
+function money(value, symbol = '$') {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+  return `${symbol}${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+async function loadTrades() {
+  const data = await api(`/api/positions?status=${tradesState.mode}`);
+  tradesState.rows = data.positions;
+  renderTrades();
+  setText(
+    'tradesUpdated',
+    `${tradesState.mode === 'open' ? 'Open' : 'Closed'} ${data.positions.length} · ${istDateTime.format(new Date())} IST`,
+    'hint',
+  );
+}
+
+async function placeManualOrder() {
+  const symbol = $('manualSymbol').value.trim().toUpperCase();
+  const side = $('manualSide').value;
+  const notional = Number($('manualNotional').value);
+  if (!symbol || !(notional > 0)) return toast('Symbol and notional are required.', 'error');
+  try {
+    await api('/api/paper/order', {
+      method: 'POST',
+      body: JSON.stringify({
+        symbol,
+        side,
+        notional,
+        stop: $('manualStop').value || undefined,
+        target: $('manualTarget').value || undefined,
+      }),
+    });
+    toast(`Manual paper ${side} opened on ${symbol}.`);
+    $('manualNotional').value = '';
+    $('manualStop').value = '';
+    $('manualTarget').value = '';
+    await loadTrades();
+    await loadWallet().catch(() => {});
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+function renderTrades() {
+  const head = $('tradesHead');
+  const body = $('tradesRows');
+  head.textContent = '';
+  body.textContent = '';
+  const open = tradesState.mode === 'open';
+  const columns = open
+    ? ['Symbol', 'Type', 'Strategy', 'Side', 'Qty', 'Entry', 'Mark', 'Invested', 'Notional', 'P&L', 'ROI %', 'MFE %', 'MAE %', 'Stop', 'Target', 'Liq', 'Age', 'Mode', '']
+    : ['Entry', 'Exit', 'Duration', 'Symbol', 'Type', 'Strategy', 'Side', 'Qty', 'Entry', 'Exit', 'Fees', 'Net P&L', 'ROI %', 'Reason', 'Mode'];
+  const tr = document.createElement('tr');
+  for (const label of columns) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    tr.appendChild(th);
+  }
+  head.appendChild(tr);
+
+  for (const position of tradesState.rows) {
+    const row = document.createElement('tr');
+    const cells = open
+      ? [
+          position.symbol,
+          position.market_type,
+          position.strategy_id || '—',
+          position.side,
+          fixed(position.qty, 4),
+          fixed(position.entry_price),
+          fixed(position.mark),
+          money(position.margin, '$'),
+          money(position.notional, position.market_type === 'spot' ? '₹' : '$'),
+          money(position.unrealized_pnl, position.market_type === 'spot' ? '₹' : '$'),
+          fixed(position.roi_pct, 2),
+          fixed(position.mfe_pct, 2),
+          fixed(position.mae_pct, 2),
+          fixed(position.stop),
+          position.target === null ? '—' : fixed(position.target),
+          position.liquidation === null ? '—' : fixed(position.liquidation),
+          duration(position.age_seconds),
+          position.mode,
+          '',
+        ]
+      : [
+          istDateTime.format(new Date(position.opened_at)),
+          position.closed_at ? istDateTime.format(new Date(position.closed_at)) : '—',
+          duration(Math.round(((position.closed_at || Date.now()) - position.opened_at) / 1000)),
+          position.symbol,
+          position.market_type,
+          position.strategy_id || '—',
+          position.side,
+          fixed(position.qty, 4),
+          fixed(position.entry_price),
+          fixed(position.exit_price),
+          money((position.fees_entry || 0) + (position.fees_exit || 0), '$'),
+          money(position.net_pnl, position.market_type === 'spot' ? '₹' : '$'),
+          position.margin ? fixed((position.net_pnl / position.margin) * 100, 2) : '—',
+          position.exit_reason || '—',
+          position.mode,
+        ];
+    cells.forEach((value, index) => {
+      const td = document.createElement('td');
+      td.textContent = value;
+      if ((open && index === 9) || (!open && index === 11)) {
+        td.className = Number(position[open ? 'unrealized_pnl' : 'net_pnl']) >= 0 ? 'pos' : 'neg';
+      }
+      if (open && index === 3) td.className = position.side === 'long' ? 'pos' : 'neg';
+      row.appendChild(td);
+    });
+    if (open && position.manual) {
+      row.title = 'Manual control: automated exits disabled';
+    }
+    if (open) {
+      const actionCell = document.createElement('td');
+      const close = document.createElement('button');
+      close.className = 'btn';
+      close.type = 'button';
+      close.textContent = 'Close';
+      close.addEventListener('click', async () => {
+        close.disabled = true;
+        try {
+          await api(`/api/positions/${position.id}/close`, { method: 'POST', body: '{}' });
+          toast(`Closed ${position.symbol}.`);
+          await loadTrades();
+          await load({ quiet: true });
+        } catch (err) {
+          toast(err.message, 'error');
+          close.disabled = false;
+        }
+      });
+      actionCell.appendChild(close);
+      row.appendChild(actionCell);
+    }
+    body.appendChild(row);
+  }
+  if (!tradesState.rows.length) {
+    const empty = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = columns.length;
+    td.className = 'hint';
+    td.textContent = open
+      ? 'No open paper positions. Start AutoTrader or place a paper trade from a signal.'
+      : 'No closed paper trades yet.';
+    empty.appendChild(td);
+    body.appendChild(empty);
+  }
+}
+
+/* ---------- Wallet ---------- */
+async function loadWallet() {
+  const data = await api('/api/wallet');
+  walletState.data = data.wallet;
+  walletState.ledger = data.ledger;
+  renderWallet();
+}
+
+function renderWallet() {
+  const wallet = walletState.data;
+  if (!wallet) return;
+  setText('usdAvailable', money(wallet.usd.available, '$'));
+  setText('usdReserved', money(wallet.usd.reserved, '$'));
+  setText('usdEquity', money(wallet.usd.equity, '$'));
+  setText('inrAvailable', money(wallet.inr.available, '₹'));
+  setText('inrEquity', money(wallet.inr.equity, '₹'));
+  setText('tdsWarning', wallet.tdsWarning, 'hint');
+  const coins = $('coinList');
+  coins.textContent = '';
+  if (!wallet.coins.length) {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent = 'No coin holdings';
+    coins.appendChild(li);
+  }
+  for (const coin of wallet.coins) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = `${coin.asset} ${fixed(coin.qty, 6)}`;
+    const value = document.createElement('span');
+    value.className = 'muted';
+    value.textContent = coin.value_inr === null ? '—' : money(coin.value_inr, '₹');
+    li.append(name, value);
+    coins.appendChild(li);
+  }
+  const ledger = $('ledgerRows');
+  ledger.textContent = '';
+  for (const row of walletState.ledger) {
+    const tr = document.createElement('tr');
+    for (const value of [
+      istDateTime.format(new Date(row.ts)),
+      row.asset,
+      row.type,
+      fixed(row.amount, 6),
+      fixed(row.balance_after, 6),
+      row.note || '—',
+    ]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.appendChild(td);
+    }
+    ledger.appendChild(tr);
+  }
+  if (!walletState.ledger.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 6;
+    td.className = 'hint';
+    td.textContent = 'No ledger rows yet.';
+    tr.appendChild(td);
+    ledger.appendChild(tr);
+  }
+}
+
+async function walletMove(action) {
+  const asset = $('walletAsset').value;
+  const amount = Number($('walletAmount').value);
+  if (!(amount > 0)) return toast('Enter a positive amount.', 'error');
+  try {
+    await api(`/api/wallet/${action}`, {
+      method: 'POST',
+      body: JSON.stringify({ asset, amount, note: `UI ${action}` }),
+    });
+    $('walletAmount').value = '';
+    toast(`${action === 'deposit' ? 'Deposited' : 'Withdrew'} ${amount} ${asset} (simulated).`);
+    await loadWallet();
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+/* ---------- AutoTrader and Break ---------- */
+async function toggleAutoTrader() {
+  const on = ui.data?.autoTrader === 'on';
+  try {
+    await api('/api/autotrader', {
+      method: 'POST',
+      body: JSON.stringify({ action: on ? 'stop' : 'start' }),
+    });
+    toast(on ? 'AutoTrader stopped.' : 'AutoTrader started.');
+    await load({ quiet: true });
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function openBreakFlow() {
+  if (ui.data?.break) {
+    try {
+      await api('/api/break/resume', { method: 'POST', body: '{}' });
+      toast('Break ended. AutoTrader stays off until you start it.');
+      await load({ quiet: true });
+      if (!$('view-trades').classList.contains('hidden')) await loadTrades();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    return;
+  }
+  try {
+    const data = await api('/api/break');
+    const container = $('breakPositions');
+    container.textContent = '';
+    const positions = data.break.positions;
+    if (!positions.length) {
+      const p = document.createElement('p');
+      p.className = 'break-empty';
+      p.textContent = 'No open positions. Break will stop new entries and scanning.';
+      container.appendChild(p);
+      $('breakConfirm').disabled = false;
+    } else {
+      for (const position of positions) {
+        const row = document.createElement('div');
+        row.className = 'break-row';
+        const label = document.createElement('span');
+        label.innerHTML = `<strong>${position.symbol}</strong> ${position.side} · P&L ${money(
+          position.unrealized_pnl,
+          position.market_type === 'spot' ? '₹' : '$',
+        )}`;
+        const select = document.createElement('select');
+        select.className = 'select break-action';
+        select.dataset.positionId = String(position.id);
+        for (const [value, text] of [
+          ['', 'Choose…'],
+          ['exit', 'Exit Now'],
+          ['continue', 'Continue Managing'],
+          ['manual', 'Manual (close-only)'],
+        ]) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = text;
+          select.appendChild(option);
+        }
+        select.addEventListener('change', updateBreakConfirm);
+        row.append(label, select);
+        container.appendChild(row);
+      }
+      $('breakConfirm').disabled = true;
+    }
+    $('breakDialog').showModal();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+function updateBreakConfirm() {
+  const selects = [...document.querySelectorAll('.break-action')];
+  $('breakConfirm').disabled = selects.some((select) => !select.value);
+}
+
+async function confirmBreak() {
+  const dispositions = [...document.querySelectorAll('.break-action')].map((select) => ({
+    positionId: Number(select.dataset.positionId),
+    action: select.value,
+  }));
+  try {
+    await api('/api/break/start', {
+      method: 'POST',
+      body: JSON.stringify({ dispositions }),
+    });
+    toast('Break active. New entries are stopped.');
+    await load({ quiet: true });
+    if (!$('view-trades').classList.contains('hidden')) await loadTrades();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 /* ---------- API Explorer ---------- */
 async function ensureExplorer() {
   if (explorer.loaded) return;
@@ -1187,15 +1537,34 @@ function wire() {
   $('mktBackfill').addEventListener('click', startBackfill);
   $('stRun').addEventListener('click', runStrategies);
   $('btRun').addEventListener('click', runBacktest);
-  for (const button of document.querySelectorAll('.filter')) {
+  for (const button of document.querySelectorAll('.filter[data-market]')) {
     button.addEventListener('click', () => {
       market.type = button.dataset.market;
-      for (const peer of document.querySelectorAll('.filter')) {
+      for (const peer of document.querySelectorAll('.filter[data-market]')) {
         peer.classList.toggle('is-active', peer === button);
       }
       renderMarket();
     });
   }
+
+  for (const button of document.querySelectorAll('.filter[data-trades]')) {
+    button.addEventListener('click', () => {
+      tradesState.mode = button.dataset.trades;
+      for (const peer of document.querySelectorAll('.filter[data-trades]')) {
+        peer.classList.toggle('is-active', peer === button);
+      }
+      loadTrades().catch((err) => toast(err.message, 'error'));
+    });
+  }
+
+  $('autoBtn').addEventListener('click', toggleAutoTrader);
+  $('breakBtn').addEventListener('click', openBreakFlow);
+  $('manualSubmit').addEventListener('click', placeManualOrder);
+  $('depositBtn').addEventListener('click', () => walletMove('deposit'));
+  $('withdrawBtn').addEventListener('click', () => walletMove('withdraw'));
+  $('breakDialog').addEventListener('close', (event) => {
+    if (event.target.returnValue === 'confirm') confirmBreak();
+  });
 
   for (const button of document.querySelectorAll('.tab')) {
     button.addEventListener('click', () => switchView(button.dataset.view));

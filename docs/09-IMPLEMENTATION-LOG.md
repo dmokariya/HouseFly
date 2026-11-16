@@ -262,3 +262,60 @@ strategy selectivity.
 **M5 exit tests:** 84/84 automated tests pass (fills, liquidation, stop-first, partial fills,
 metrics, folds, gates, optimizer penalties, worker-driven report); live run stored with
 Markdown and JSON reports.
+
+---
+
+## M6 — paper broker, multi-asset wallet, trades and Break (2026-11-16)
+
+**Status:** complete for paper trading. No live order path exists.
+
+### Built
+
+| Area | Files | Result |
+|------|-------|--------|
+| Wallet | migration 007, `repositories/wallet.js` | USD perps margin, INR spot cash, coin balances, ledger, deposit/withdraw |
+| Broker | `execution/paper-broker.js` | atomic order/fill/position/wallet transactions; fees, spread, slippage, partial depth fills, liquidation price |
+| Prices | `execution/quotes.js`, public socket updates | WS ticker cache with DB snapshot fallback; dynamic subscriptions for positions |
+| Execution | `execution/service.js` | risk sizing, notional caps, MFE/MAE, stop/target/time exits, manual close-only |
+| AutoTrader | `engine/autotrader.js` | entries only; blocked by Power OFF and Break; one position per strategy/symbol; max 3/run, 12 concurrent |
+| Break | `engine/break.js` | disposition for every position (Exit Now / Continue / Manual), close-only Manual, resume guard |
+| Orders | `repositories/orders.js` | client IDs, fills, unique signal idempotency |
+| UI | Trades + Wallet tabs, header controls, Break modal | running/closed trades, wallet cards, ledger, deposit/withdraw, manual paper order, Break actions |
+
+### Live verification
+
+- **Perp cycle:** manual paper long BTCUSD, notional $1,000, margin $333.37 at 3×; closed by
+  Break → Exit Now with net −$1.90.
+- **Spot cycle:** manual paper long BTC_INR ₹5,000 → 0.000742 BTC; closed manually with net
+  −₹44.45 (spread ≈50 bps + 0.1% fees).
+- **Wallet:** USD $9,998.10 available; INR ₹99,955.55; coin balance returns to 0 after close.
+- **Restart recovery:** both positions survived a process restart; Power booted OFF; Power ON
+  resumed management.
+- **Power OFF guard:** HTTP 409 `POSITIONS_OPEN` with two open positions; acknowledgement
+  path works.
+- **Break:** Exit Now closed the perp; Manual left the spot position open but stopped
+  automated exits; Resume returned 409 `MANUAL_POSITIONS_OPEN` until it was closed.
+- **AutoTrader:** starts only with Power ON and no Break; entry loop and duplicate
+  prevention covered by automated tests.
+
+### Manual orders (addition, labelled)
+
+A **manual paper order** control was added for discretionary paper testing and to verify the
+full cycle while strategy signals were quiet. Manual positions are **close-only**, audited,
+and excluded from strategy Edge Scores. They use the same broker, risk caps and wallet
+accounting; they are not live orders.
+
+### Limits
+
+- Paper fills use WS ticker/snapshot mid with configured spread/slippage; full L2 impact is
+  approximated by depth caps, not replayed tick by tick.
+- Funding remains excluded (unit unverified); spot TDS is not modelled and is warned in the
+  wallet.
+- No exchange-side protective orders exist in paper mode; the local position manager is the
+  only exit path while Power is ON.
+- Live arming, live broker, daily-loss/drawdown enforcement and exchange reconciliation are
+  M8 scope.
+
+**M6 exit tests:** 94/94 automated tests pass; paper trade cycles completed for perps and
+spot in the UI; Break dispositions, close-only Manual, wallet ledger, restart recovery and
+Power guards verified.

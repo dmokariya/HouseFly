@@ -22,6 +22,8 @@
       <div class="controls">
         <span id="modeBadge" class="badge badge-paper">PAPER</span>
         <span id="clock" class="clock" aria-label="Indian Standard Time">--:--:-- IST</span>
+        <button id="autoBtn" class="btn" type="button">AutoTrader OFF</button>
+        <button id="breakBtn" class="btn" type="button">Take Break</button>
         <button id="refreshBtn" class="btn" type="button">Refresh</button>
         <button id="powerBtn" class="btn power" type="button" disabled>…</button>
       </div>
@@ -33,6 +35,8 @@
       <button class="tab is-active" type="button" data-view="overview">Overview</button>
       <button class="tab" type="button" data-view="market">Market</button>
       <button class="tab" type="button" data-view="strategies">Strategies</button>
+      <button class="tab" type="button" data-view="trades">Trades</button>
+      <button class="tab" type="button" data-view="wallet">Wallet</button>
       <button class="tab" type="button" data-view="explorer">API Explorer</button>
     </nav>
 
@@ -232,6 +236,102 @@
         </div>
       </section>
 
+      <section id="view-trades" class="view hidden" aria-label="Running and historical trades">
+        <div class="strategies">
+          <div class="market-bar">
+            <div class="market-filters">
+              <button class="chip filter is-active" type="button" data-trades="open">Running</button>
+              <button class="chip filter" type="button" data-trades="closed">History</button>
+            </div>
+            <span id="tradesUpdated" class="hint"></span>
+          </div>
+
+          <div class="panel-like">
+            <h2>Manual paper order <span class="tag">close-only</span></h2>
+            <div class="bt-controls">
+              <input id="manualSymbol" class="bt-input" type="text" value="BTCUSD" spellcheck="false" aria-label="Symbol" />
+              <select id="manualSide" class="select" aria-label="Side">
+                <option value="long">Long</option>
+                <option value="short">Short</option>
+              </select>
+              <input id="manualNotional" class="bt-input" type="number" min="0" placeholder="Notional (USD/INR)" />
+              <input id="manualStop" class="bt-input" type="number" min="0" placeholder="Stop (optional)" />
+              <input id="manualTarget" class="bt-input" type="number" min="0" placeholder="Target (optional)" />
+              <button id="manualSubmit" class="btn" type="button">Place paper order</button>
+            </div>
+            <p class="hint">
+              Simulation only. Manual positions are close-only and excluded from strategy
+              Edge Scores.
+            </p>
+          </div>
+          <div class="market-table-wrap">
+            <table class="market-table small-table">
+              <thead id="tradesHead"></thead>
+              <tbody id="tradesRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-wallet" class="view hidden" aria-label="Paper wallet">
+        <div class="strategies">
+          <div class="wallet-banner">
+            SIMULATION — multi-asset paper wallet (USD perps margin, INR spot cash, coin
+            holdings). This is <strong>not</strong> the real Delta wallet.
+          </div>
+          <div class="wallet-cards">
+            <article class="card">
+              <h2>USD perps margin</h2>
+              <dl>
+                <div><dt>Available</dt><dd id="usdAvailable">—</dd></div>
+                <div><dt>Reserved margin</dt><dd id="usdReserved">—</dd></div>
+                <div><dt>Equity (incl. unrealized)</dt><dd id="usdEquity">—</dd></div>
+              </dl>
+            </article>
+            <article class="card">
+              <h2>INR spot cash</h2>
+              <dl>
+                <div><dt>Available</dt><dd id="inrAvailable">—</dd></div>
+                <div><dt>Equity (incl. coins)</dt><dd id="inrEquity">—</dd></div>
+              </dl>
+              <p class="hint" id="tdsWarning">—</p>
+            </article>
+            <article class="card">
+              <h2>Coin holdings</h2>
+              <ul id="coinList" class="coin-list"></ul>
+            </article>
+          </div>
+
+          <div class="panel-like">
+            <h2>Deposit / withdraw (simulated)</h2>
+            <div class="bt-controls">
+              <select id="walletAsset" class="select" aria-label="Asset">
+                <option value="USD">USD (perps)</option>
+                <option value="INR">INR (spot)</option>
+                <option value="BTC">BTC</option>
+                <option value="ETH">ETH</option>
+                <option value="SOL">SOL</option>
+                <option value="XRP">XRP</option>
+              </select>
+              <input id="walletAmount" class="bt-input" type="number" min="0" step="0.0001" placeholder="Amount" />
+              <button id="depositBtn" class="btn" type="button">Deposit</button>
+              <button id="withdrawBtn" class="btn" type="button">Withdraw</button>
+            </div>
+            <p class="hint">Simulated only. No real funds move. Deposits and withdrawals are audited.</p>
+          </div>
+
+          <div class="panel-like">
+            <h2>Ledger</h2>
+            <div class="market-table-wrap short">
+              <table class="market-table small-table">
+                <thead><tr><th>Time</th><th>Asset</th><th>Type</th><th>Amount</th><th>Balance after</th><th>Note</th></tr></thead>
+                <tbody id="ledgerRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="view-explorer" class="view hidden" aria-label="API Explorer">
 
         <div class="explorer">
@@ -278,6 +378,24 @@
           <button class="btn" value="cancel" type="submit">Cancel</button>
           <button id="ackConfirm" class="btn danger" value="confirm" type="submit" disabled>
             Power OFF anyway
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="breakDialog">
+      <form method="dialog">
+        <h2>Take Break</h2>
+        <p class="dialog-copy">
+          Break blocks new entries and scanning. Every open position needs an action before
+          Break starts. Exit Now closes it; Continue keeps automated exits; Manual stops
+          automated exits and allows close-only control.
+        </p>
+        <div id="breakPositions" class="break-positions"></div>
+        <div class="dialog-actions">
+          <button class="btn" value="cancel" type="submit">Cancel</button>
+          <button id="breakConfirm" class="btn danger" value="confirm" type="submit" disabled>
+            Enter Break
           </button>
         </div>
       </form>

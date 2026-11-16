@@ -4,17 +4,29 @@ export const DELTA_PUBLIC_WS = 'wss://public-socket.india.delta.exchange';
 
 /**
  * Public market-data socket. Channel names differ across Delta doc versions
- * (`v2/ticker` in the new docs, `ticker` in older samples); the subscription response
- * tells us what was accepted, and it is shown in Health rather than assumed.
+ * (`ticker` on the public endpoint; `v2/ticker` is rejected). Subscriptions can grow
+ * dynamically as positions open.
  */
 export function createPublicSocket({ proxyUrl = '', logger = null, channels = [] } = {}) {
   const state = {
     subscriptions: null,
     rejected: [],
     lastTicker: null,
-    lastTyping: null,
+    lastType: null,
     types: {},
+    tickers: new Map(),
   };
+  const symbols = new Set();
+  for (const channel of channels) {
+    for (const symbol of channel.symbols || []) if (symbol !== 'all') symbols.add(symbol);
+  }
+
+  function subscribePayload() {
+    return {
+      type: 'subscribe',
+      payload: { channels: [{ name: 'ticker', symbols: [...symbols] }] },
+    };
+  }
 
   const client = createSocketClient({
     name: 'public',
@@ -22,7 +34,7 @@ export function createPublicSocket({ proxyUrl = '', logger = null, channels = []
     proxyUrl,
     logger,
     onOpen(socket) {
-      if (channels.length) socket.send({ type: 'subscribe', payload: { channels } });
+      if (symbols.size) socket.send(subscribePayload());
     },
     onMessage(message) {
       const type = message?.type || 'unknown';
@@ -39,17 +51,18 @@ export function createPublicSocket({ proxyUrl = '', logger = null, channels = []
         state.rejected = (state.subscriptions || []).filter((channel) => channel.error).map((c) => c.name);
       }
       if (type === 'v2/ticker' || type === 'ticker') {
-        // Public socket sends a compact payload: { d: [{ s, m, ohlc: [o,h,l,c], ... }], sy, ts }.
         const rows = Array.isArray(message.d) ? message.d : [message];
-        const row = rows.find((entry) => entry.s || entry.symbol);
-        if (row) {
+        for (const row of rows) {
           const symbol = row.s || row.symbol;
-          state.lastTicker = {
+          if (!symbol) continue;
+          const ticker = {
             symbol,
             markPrice: row.m ?? row.mark_price ?? null,
-            price: Array.isArray(row.ohlc) ? row.ohlc[3] : (row.close ?? null),
+            price: Array.isArray(row.ohlc) ? row.ohlc[3] : row.close ?? null,
             at: Date.now(),
           };
+          state.tickers.set(symbol, ticker);
+          state.lastTicker = ticker;
         }
         state.tickerUpdates = (state.tickerUpdates || 0) + 1;
       }
@@ -59,6 +72,27 @@ export function createPublicSocket({ proxyUrl = '', logger = null, channels = []
   return {
     connect: () => client.connect(),
     close: () => client.close(),
-    snapshot: () => ({ ...client.snapshot(), ...state }),
+    subscribeTickers: (list) => {
+      let added = false;
+      for (const symbol of list || []) {
+        if (symbol && symbol !== 'all' && !symbols.has(symbol)) {
+          symbols.add(symbol);
+          added = true;
+        }
+      }
+      if (added && client.state === 'open') client.send(subscribePayload());
+      return [...symbols];
+    },
+    getTicker: (symbol) => state.tickers.get(symbol) || null,
+    snapshot: () => ({
+      ...client.snapshot(),
+      subscriptions: state.subscriptions,
+      rejected: state.rejected,
+      lastTicker: state.lastTicker,
+      lastType: state.lastType,
+      types: state.types,
+      subscribedSymbols: [...symbols],
+      tickerCount: state.tickers.size,
+    }),
   };
 }

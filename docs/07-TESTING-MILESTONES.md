@@ -232,6 +232,13 @@ dashboard responsive; reports stored as Markdown + JSON.
 
 - Paper broker for perps and spot, multi-asset wallet, order lifecycle, MFE/MAE, position
   manager, Break modal, Power state machine.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+perp and spot paper cycles completed in the UI; wallet ledger updated; Break Exit/Manual
+flows verified; Resume blocked while a manual position is open; restart recovery and Power
+OFF guards verified; 94 automated tests pass.
+
 - Tests: E2E paper trade on both markets, restart recovery, no duplicates, Break
   dispositions, close-only Manual, no entries in Break, multi-asset deposit/withdraw,
   duration, TDS warning.
@@ -352,9 +359,9 @@ verification) at each milestone; M1 is reflected below.
 | F01 | Local server on 5001, 127.0.0.1 only | server | shell | Verified | M1 |
 | F02 | PowerStation launchd integration | launchd/scripts | Settings | Verified | M1: start/stop tested |
 | F03 | In-app Power ON/OFF with no timers when off | engine/power | header | Verified | M1 |
-| F04 | AutoTrader start/stop | engine/autotrader | header | Planned | |
+| F04 | AutoTrader start/stop | engine/autotrader | header | Verified | M6 paper entries |
 | F05 | Paper/Live toggle + live arming | execution | header/Settings | Planned | Read-only key safe |
-| F06 | Take Break + dispositions | engine/break | modal | Planned | |
+| F06 | Take Break + dispositions | engine/break | modal | Verified | M6 exit/manual |
 | F07 | Emergency stop | risk/kill-switch | header | Planned | |
 | F08 | Delta REST signed client | delta/rest | — | Verified | M2 openssl vector |
 | F09 | Rate limiter/429/retry/circuit | delta/rest | health | Verified | M2 quota seed + reserve |
@@ -375,11 +382,11 @@ verification) at each milestone; M1 is reflected below.
 | F24 | Optimizer + overfitting penalties | backtest/optimizer | Backtest report | Verified | M5 27-grid, adj p |
 | F25 | Diagnostics report | backtest/diagnostics | Reports | Verified | M5 MD+JSON |
 | F26 | Strategy version preservation | learning/versions | Strategies | Verified | M5 cells store version+params |
-| F27 | Paper broker + wallet | execution/paper | Wallet/Trades | Planned | |
-| F28 | Paper deposit/withdraw | paper wallet | Wallet | Planned | |
-| F29 | Order lifecycle + idempotency | execution/order-manager | Trades drawer | Planned | |
-| F30 | Protective brackets/stops | execution/protective | Trades drawer | Planned | |
-| F31 | Reconciliation + restart recovery | execution/reconciler | Health | Planned | |
+| F27 | Paper broker + wallet | execution/paper | Wallet/Trades | Verified | M6 perps+spot |
+| F28 | Paper deposit/withdraw | paper wallet | Wallet | Verified | M6 ledger |
+| F29 | Order lifecycle + idempotency | execution/order-manager | Trades drawer | Implemented | M6 paper; live M8 |
+| F30 | Protective brackets/stops | execution/protective | Trades drawer | Implemented | M6 local SL/TP; exchange M8 |
+| F31 | Reconciliation + restart recovery | execution/reconciler | Health | Verified | M6 paper restart; live M8 |
 | F32 | Live broker gate | execution/live | Settings | Planned | |
 | F33 | Risk-limit file + hash/SAFE MODE | risk/limits | Settings | Implemented | M1 hash+SAFE MODE; enforcement M8 |
 | F34 | Pre-trade checks + sizing | risk | Trades drawer | Planned | |
@@ -390,11 +397,11 @@ verification) at each milestone; M1 is reflected below.
 | F39 | Idle Capital Regime | learning/idle | Overview/Edge | Planned | |
 | F40 | MFE/MAE/ROI/invested/duration | learning/journal | Trades | Planned | |
 | F41 | Overview cards/charts | web | Overview | Planned | |
-| F42 | Running Trades table/drawer | web | Running | Planned | |
-| F43 | Trade History filters/export | web | History | Planned | |
+| F42 | Running Trades table/drawer | web | Running | Implemented | M6 trade table; drawer M9 |
+| F43 | Trade History filters/export | web | History | Implemented | M6 history; filters M9 |
 | F44 | Strategies & Regimes tab | web | Strategies | Implemented | M4 status+signals; promo history M7 |
 | F45 | Edge Scorecard tab | web | Edge | Planned | |
-| F46 | Paper Wallet tab | web | Wallet | Planned | |
+| F46 | Paper Wallet tab | web | Wallet | Verified | M6 |
 | F47 | Market & API Explorer tab | web | Market/API | Implemented | M3 table+regimes; chart in M9 |
 | F48 | Logs & System Health tab | web | Logs | Planned | |
 | F49 | Settings & Risk tab | web | Settings | Planned | |
@@ -410,8 +417,9 @@ verification) at each milestone; M1 is reflected below.
 | F59 | E2E acceptance suite | test | — | Planned | |
 | F60 | No placeholder/mock production audit | all | — | Planned | |
 | F61 | Spot trading (long-only, INR) | execution/market | Market/Trades | Planned | 4 pairs |
-| F62 | Multi-asset paper wallet | execution/paper | Wallet | Planned | USD/INR/coins |
+| F62 | Multi-asset paper wallet | execution/paper | Wallet | Verified | M6 USD/INR/coins |
 | F63 | trueIP HTTP proxy for REST/WS | delta/proxy | Health/Settings | Verified | M2 WS upgrade + egress match |
 | F64 | FUNDING/MARK/OI history | market/candles | Market/Reports | Implemented | M3 stored; funding unit unverified |
 | F65 | Spot TDS warning (not modelled) | web/reports | Wallet/Diagnostics | Planned | user decision |
 | F66 | Aggressive risk profile + no auto-flatten | risk | Settings/Overview | Planned | approved, conflict recorded |
+| F67 | Manual paper order (close-only, audited) | execution/paper | Trades | Verified | M6; excluded from Edge Score |
