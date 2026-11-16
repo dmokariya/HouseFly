@@ -68,6 +68,9 @@ export function createApiRouter(context) {
       autoTrader: context.autoTrader.isOn() ? 'on' : 'off',
       break: Boolean(context.breakEngine.active()),
       wallet: context.execution.walletSummary(),
+      pnl: context.execution.pnlSummary(),
+      lastStrategyRun: repos.strategies.getSyncState('strategies:last_run'),
+      lastDecision: repos.strategies.listDecisions(1)[0] ?? null,
       openPositions: repos.positions.openCount(),
       idle: repos.edge.latestIdle(),
       riskState: repos.risk.allStates().map((row) => ({
@@ -397,8 +400,11 @@ export function createApiRouter(context) {
         }
       }
 
-      if (req.method === 'GET' && url.pathname === '/api/positions') {
-        const status = url.searchParams.get('status') || 'open';
+      if (req.method === 'GET' && url.pathname === '/api/pnl') {
+        return sendJson(res, 200, { ok: true, pnl: context.execution.pnlSummary() });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/positions') {        const status = url.searchParams.get('status') || 'open';
         if (status === 'closed') {
           const from = Number(url.searchParams.get('from') || 0);
           const to = Number(url.searchParams.get('to') || Date.now());

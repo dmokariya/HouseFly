@@ -44,6 +44,31 @@
       <button class="tab" type="button" data-view="explorer">API Explorer</button>
     </nav>
 
+    <div id="pnlStrip" class="pnl-strip" aria-label="Profit and loss">
+      <div class="pnl-block">
+        <span class="pnl-label">TODAY</span>
+        <span class="pnl-values">
+          <span id="pnlTodayPerp" class="pnl-value">—</span>
+          <span id="pnlTodaySpot" class="pnl-value">—</span>
+        </span>
+      </div>
+      <div class="pnl-block">
+        <span class="pnl-label">ALL TIME</span>
+        <span class="pnl-values">
+          <span id="pnlAllPerp" class="pnl-value">—</span>
+          <span id="pnlAllSpot" class="pnl-value">—</span>
+        </span>
+      </div>
+      <div class="pnl-block pnl-open">
+        <span class="pnl-label">OPEN NOW</span>
+        <span class="pnl-values">
+          <span id="pnlOpenPerp" class="pnl-value">—</span>
+          <span id="pnlOpenSpot" class="pnl-value">—</span>
+        </span>
+      </div>
+      <span id="pnlNote" class="pnl-note">Realized P&L from every closed trade book; all-time adds open unrealized.</span>
+    </div>
+
     <main class="layout">
       <section id="view-overview" class="view grid" aria-label="System overview">
         <article class="card">

@@ -717,3 +717,17 @@ would restart a crashed process by itself. It has been reverted:
 - **History date filters now work server-side** (`/api/positions?status=closed&from&to`);
   previously the route ignored the range and returned the latest 200 closes.
 - Tests updated for process-lifecycle boot and the new views. **125/125 pass.**
+
+
+## P&L and no-trade diagnosis (2026-11-16)
+
+- Added a persistent P&L strip under the tabs: **TODAY**, **ALL TIME** and **OPEN NOW**,
+  split into USD perps and INR spot. Today uses the IST day boundary; all-time =
+  realized from every closed trade (strategy + manual) plus open unrealized. No FX
+  conversion is performed.
+- `/api/pnl` and `/api/status.pnl` expose the same figures; `pnlByMarket` aggregates all
+  closed positions in SQL rather than truncating at the latest 200.
+- The Running-trades empty state now explains the actual cause: Engine stopped/SAFE MODE,
+  Break active, AutoTrader OFF, or AutoTrader ON with the last evaluation time, signal /
+  rejection / duplicate counts and the latest decision reason.
+- Verified counts: 3 perp + 1 spot closed trades, today perps −2.14 USD / spot −44.45 INR.

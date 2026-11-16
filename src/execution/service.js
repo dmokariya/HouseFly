@@ -268,6 +268,51 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
     });
   }
 
+  const IST_OFFSET_MS = 5.5 * 3_600_000;
+  const DAY_MS = 86_400_000;
+
+  function istDayStart(now = Date.now()) {
+    return Math.floor((now + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS;
+  }
+
+  function pnlSummary() {
+    const dayStart = istDayStart();
+    const rows = repos.positions.pnlByMarket(dayStart);
+    const open = openPositionsView();
+    const blank = {
+      currency: 'USD',
+      today: 0,
+      todayTrades: 0,
+      allTimeRealized: 0,
+      trades: 0,
+      openUnrealized: 0,
+      allTime: 0,
+    };
+    const perp = { ...blank, currency: 'USD' };
+    const spot = { ...blank, currency: 'INR' };
+    for (const row of rows) {
+      const target = row.market_type === 'spot' ? spot : perp;
+      target.today = Number(row.today_realized) || 0;
+      target.todayTrades = Number(row.today_trades) || 0;
+      target.allTimeRealized = Number(row.realized) || 0;
+      target.trades = Number(row.trades) || 0;
+    }
+    for (const position of open) {
+      const target = position.market_type === 'spot' ? spot : perp;
+      target.openUnrealized += Number(position.unrealized_pnl) || 0;
+    }
+    perp.allTime = perp.allTimeRealized + perp.openUnrealized;
+    spot.allTime = spot.allTimeRealized + spot.openUnrealized;
+    return {
+      asOf: Date.now(),
+      dayStart,
+      timezone: 'Asia/Kolkata',
+      perp,
+      spot,
+      note: 'Realized P&L from all closed trades (strategy + manual). All-time adds open unrealized. USD and INR are never converted.',
+    };
+  }
+
   function walletSummary() {
     const usd = repos.wallet.get('USD') || { available: 0, reserved: 0 };
     const inr = repos.wallet.get('INR') || { available: 0, reserved: 0 };
@@ -311,6 +356,7 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
     manage,
     openPositionsView,
     walletSummary,
+    pnlSummary,
     unrealized,
     setRiskCheck: (fn) => {
       riskCheck = fn;

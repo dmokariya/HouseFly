@@ -39,6 +39,16 @@ export function createPositionsRepository(db) {
   const fundingStmt = db.prepare(
     'UPDATE positions SET funding_paid = COALESCE(funding_paid, 0) + ?, last_funding_ts = ?, updated_at = ? WHERE id = ?',
   );
+  const pnlByMarketStmt = db.prepare(`
+    SELECT market_type,
+      COUNT(*) AS trades,
+      COALESCE(SUM(net_pnl), 0) AS realized,
+      COALESCE(SUM(CASE WHEN closed_at >= ? THEN net_pnl ELSE 0 END), 0) AS today_realized,
+      COALESCE(SUM(CASE WHEN closed_at >= ? THEN 1 ELSE 0 END), 0) AS today_trades
+    FROM positions
+    WHERE status = 'closed'
+    GROUP BY market_type
+  `);
 
   return {
     create: (row) =>
@@ -75,5 +85,6 @@ export function createPositionsRepository(db) {
     setManual: (id, manual) => manualStmt.run(manual ? 1 : 0, id),
     setBreakSession: (id, sessionId) => breakStmt.run(sessionId, id),
     addFunding: (id, amount, boundaryTs) => fundingStmt.run(amount, boundaryTs, Date.now(), id),
+    pnlByMarket: (sinceTs) => pnlByMarketStmt.all(sinceTs, sinceTs),
   };
 }

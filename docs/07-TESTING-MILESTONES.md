@@ -329,6 +329,10 @@ upgraded to Verified once the funding unit was proven).
       Overview and status bar.
 - [x] Trades tab shows running positions and closed history simultaneously, with working
       date-range filtering and CSV export.
+- [x] When no trade exists, the Running table states the specific reason (Engine, Break,
+      AutoTrader, last evaluation and latest rejection).
+- [x] A prominent Today / All-time / Open-now P&L strip covers every closed trade book
+      (strategy + manual) in USD perps and INR spot, with no FX conversion.
 - [x] Break blocks new entries and requires an action for every open position.
 - [x] Continue Managing keeps SL/TP/exit rules active; Exit Now verifies close; Manual is
       close-only and clearly labelled.
@@ -480,3 +484,5 @@ verification) at each milestone; M1 is reflected below.
 | F71 | Entry-parameter optimizer | backtest/optimizer | Backtest report | Verified | 72-combo grid; ctx.params; OOS validation |
 | F72 | Running + history trades visible together | web/trades | Trades | Verified | two tables, date range, CSV |
 | F73 | Explicit AutoTrader ON/OFF status | web/header | global | Verified | badge + action button + chips |
+| F74 | Today / all-time P&L strip | execution/web | global | Verified | realized + open, perps USD, spot INR |
+| F75 | Specific no-trade explanation | web/trades | Trades | Verified | Engine/Break/AutoTrader/last decision |

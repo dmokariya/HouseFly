@@ -111,6 +111,27 @@ h1, h2 { margin: 0; font-weight: 650; letter-spacing: 0.02em; }
 .banner.hidden { display: none; }
 .banner.warn { border-color: rgba(245, 185, 66, 0.45); background: var(--amber-soft); color: #ffe7b5; }
 
+.pnl-strip {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+  max-width: 1180px;
+  margin: 12px auto 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(24, 34, 50, 0.95), rgba(15, 22, 34, 0.95));
+}
+.pnl-block { display: flex; flex-direction: column; gap: 2px; min-width: 170px; }
+.pnl-label { font-size: 10px; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; }
+.pnl-values { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.pnl-value { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--text); }
+.pnl-value.pos { color: var(--green); }
+.pnl-value.neg { color: var(--red); }
+.pnl-open .pnl-value { font-size: 14px; }
+.pnl-note { margin-left: auto; color: var(--muted); font-size: 11px; line-height: 1.4; max-width: 380px; }
+
 .layout { flex: 1; padding: 18px 22px 26px; }
 
 .grid {
@@ -503,6 +524,7 @@ dialog input {
 .market-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
 .market-table tbody tr.is-selected { background: var(--amber-soft); }
 .market-table tbody tr.not-eligible td { color: #8c98ad; }
+.market-table td.hint { white-space: normal; line-height: 1.5; }
 .pill {
   display: inline-block;
   border-radius: 999px;

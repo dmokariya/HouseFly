@@ -159,8 +159,54 @@ function renderBanner(status) {
       'Run "npm run approve-risk -- --reason ..." only after reviewing the change.';
 }
 
+function pnlMoney(currency, value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+  const amount = Number(value);
+  const symbol = currency === 'INR' ? '₹' : '$';
+  return `${amount >= 0 ? '+' : '-'}${symbol}${Math.abs(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function setPnlValue(id, label, currency, value) {
+  const el = $(id);
+  if (!el) return;
+  const amount = Number(value) || 0;
+  el.textContent = `${label} ${pnlMoney(currency, amount)}`;
+  el.className = `pnl-value${amount > 0 ? ' pos' : amount < 0 ? ' neg' : ''}`;
+}
+
+function renderPnl(pnl) {
+  if (!pnl) return;
+  setPnlValue('pnlTodayPerp', 'Perps', pnl.perp.currency, pnl.perp.today);
+  setPnlValue('pnlTodaySpot', 'Spot', pnl.spot.currency, pnl.spot.today);
+  setPnlValue('pnlAllPerp', 'Perps', pnl.perp.currency, pnl.perp.allTime);
+  setPnlValue('pnlAllSpot', 'Spot', pnl.spot.currency, pnl.spot.allTime);
+  setPnlValue('pnlOpenPerp', 'Perps', pnl.perp.currency, pnl.perp.openUnrealized);
+  setPnlValue('pnlOpenSpot', 'Spot', pnl.spot.currency, pnl.spot.openUnrealized);
+  const note = $('pnlNote');
+  if (note) {
+    note.textContent =
+      `${pnl.perp.trades} perp + ${pnl.spot.trades} spot closed trades. ` +
+      `Today: ${pnl.perp.todayTrades} perp / ${pnl.spot.todayTrades} spot closed. ` +
+      'All-time includes open unrealized; USD and INR are never converted.';
+  }
+}
+
+function renderTradeStatus() {
+  setText('runningCount', String(tradesState.open.length));
+  setText('historyCount', String(tradesState.closed.length));
+  const autoOn = ui.data?.autoTrader === 'on';
+  setText('tradeAutoState', autoOn ? 'ON' : 'OFF', autoOn ? 'ok' : '');
+  const empty = document.querySelector('#runningTradesRows td.hint');
+  if (empty && !tradesState.open.length) empty.textContent = noTradeReason();
+}
+
 function render(status) {
   ui.data = status;
+  renderPnl(status.pnl);
+  renderTradeStatus();
   if (status.ui?.refreshMs) ui.refreshMs = status.ui.refreshMs;
 
   const p = status.power;
@@ -2354,6 +2400,33 @@ function renderTradeHead(head, columns) {
   head.appendChild(tr);
 }
 
+function noTradeReason() {
+  const status = ui.data;
+  if (!status) return 'Status is still loading. No entry will be placed until the status is known.';
+  if (status.power.power !== 'on') {
+    return 'Engine is stopped (SAFE MODE). No new entries can be placed until the risk hash is approved.';
+  }
+  if (status.break) {
+    return 'Break is active — new entries and scanning are paused. Resume Break before AutoTrader can enter.';
+  }
+  if (status.autoTrader !== 'on') {
+    return 'AutoTrader is OFF, so no strategy entries are being placed. Start AutoTrader, or use the manual paper order above.';
+  }
+  const run = status.lastStrategyRun;
+  const last = status.lastDecision;
+  const parts = [];
+  if (run?.at) parts.push(`last evaluation ${istDateTime.format(new Date(run.at))} IST`);
+  if (run) {
+    parts.push(`${run.signals ?? 0} signals`, `${run.rejected ?? 0} rejected`, `${run.duplicates ?? 0} duplicates`);
+  }
+  if (last?.reason) {
+    parts.push(
+      `latest decision: ${last.action || '—'}${last.strategy_id ? ` ${last.strategy_id}` : ''}${last.symbol ? ` ${last.symbol}` : ''} · ${last.reason}`,
+    );
+  }
+  return `AutoTrader is ON and waiting for an eligible signal.${parts.length ? ` ${parts.join(' · ')}.` : ''}`;
+}
+
 function renderRunningTrades() {
   const head = $('runningTradesHead');
   const body = $('runningTradesRows');
@@ -2421,9 +2494,7 @@ function renderRunningTrades() {
     const td = document.createElement('td');
     td.colSpan = columns.length;
     td.className = 'hint';
-    td.textContent = ui.data?.autoTrader === 'on'
-      ? 'No running paper trades. AutoTrader is ON and waiting for an eligible signal.'
-      : 'No running paper trades. Start AutoTrader or place a manual paper order.';
+    td.textContent = noTradeReason();
     empty.appendChild(td);
     body.appendChild(empty);
   }

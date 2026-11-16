@@ -217,3 +217,33 @@ test('closed trade history honours the date range', async (t) => {
   assert.equal(body.positions.length, 1);
   assert.equal(body.positions[0].symbol, 'NEWUSD');
 });
+
+test('P&L summary reports today and all-time per trade book', async (t) => {
+  const { root, app, base } = await boot();
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+  const insert = app.context.db.prepare(`
+    INSERT INTO positions (mode, market_type, symbol, status, opened_at, closed_at, net_pnl)
+    VALUES ('paper',?,?,'closed',?,?,?)
+  `);
+  const now = Date.now();
+  const twoDaysAgo = now - 2 * 86_400_000;
+  insert.run('perp', 'BTCUSD', twoDaysAgo, twoDaysAgo + 3_600_000, -5);
+  insert.run('perp', 'ETHUSD', now - 3_600_000, now - 1_800_000, 10);
+  insert.run('spot', 'BTC_INR', now - 3_600_000, now - 1_800_000, 100);
+
+  const { res, body } = await json(base, '/api/pnl');
+  assert.equal(res.status, 200);
+  assert.equal(body.pnl.perp.today, 10);
+  assert.equal(body.pnl.perp.allTimeRealized, 5);
+  assert.equal(body.pnl.perp.trades, 2);
+  assert.equal(body.pnl.spot.today, 100);
+  assert.equal(body.pnl.spot.allTime, 100);
+  assert.equal(body.pnl.spot.trades, 1);
+
+  const status = await json(base, '/api/status');
+  assert.equal(status.body.status.pnl.perp.allTimeRealized, 5);
+  assert.equal(status.body.status.pnl.spot.today, 100);
+});
