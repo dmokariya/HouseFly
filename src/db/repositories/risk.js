@@ -27,6 +27,7 @@ export function createRiskRepository(db) {
   const unresolvedStmt = db.prepare('SELECT * FROM risk_breaches WHERE resolved_at IS NULL ORDER BY id DESC');
   const resolveStmt = db.prepare('UPDATE risk_breaches SET resolved_at = ?, resolved_by = ? WHERE resolved_at IS NULL');
   const insertResetStmt = db.prepare('INSERT INTO risk_resets (ts, wallet, actor, reason) VALUES (?, ?, ?, ?)');
+  const resetsStmt = db.prepare('SELECT * FROM risk_resets ORDER BY id DESC LIMIT ?');
   const openedTodayStmt = db.prepare('SELECT COUNT(*) AS n FROM positions WHERE opened_at >= ?');
 
   return {
@@ -52,6 +53,7 @@ export function createRiskRepository(db) {
     unresolvedBreaches: () => unresolvedStmt.all(),
     resolveBreaches: (actor = 'user') => resolveStmt.run(Date.now(), actor),
     addReset: (wallet, actor, reason) => insertResetStmt.run(Date.now(), wallet, actor, reason),
+    resets: (limit = 30) => resetsStmt.all(Math.max(1, Math.min(200, limit))),
     openedToday: (dayStartMs) => openedTodayStmt.get(dayStartMs).n,
   };
 }

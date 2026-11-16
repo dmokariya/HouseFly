@@ -18,12 +18,17 @@ No market data, strategies or trading code yet — those are phases M2–M8.
 A Node.js 22 server owns the dashboard, SQLite database, Delta REST/WebSocket clients,
 market-data cache, 15 rule-based strategies, 5 mathematical market regimes, an Edge Score
 ranker, a risk engine, a paper broker, a gated live broker, and a learning loop.
-PowerStation starts/stops the server. The in-app **Power** button starts/stops all
-background data/strategy processes while the dashboard stays available. The
+PowerStation starts/stops the server. The in-app **Engine** control (the header button
+formerly described as Power) starts/stops all background data/strategy processes while the
+dashboard stays available; it never starts or stops the app process itself. The
 **AutoTrader** button starts/stops only new-entry trading. **Take Break** stops new
 entries, requires a disposition for every open position, and then continues managing
 only what the user approved. All promotion, demotion, allocation, reconciliation,
 backtesting, backup and notification work is automated, audited and visible.
+
+**Process control is exclusive to PowerStation.** launchd is configured with
+`RunAtLoad=false` and `KeepAlive=false`; no in-app action, script or automatic restart can
+start or stop the process.
 
 ---
 

@@ -51,6 +51,11 @@ export function createBacktestRepository(db) {
   const listCellsStmt = db.prepare(
     'SELECT * FROM backtest_cells WHERE run_id = ? ORDER BY strategy_id, market_type, regime',
   );
+  const tradesCellStmt = db.prepare(`
+    SELECT * FROM backtest_trades
+    WHERE run_id = ? AND strategy_id = ? AND regime = ? AND market_type = ?
+    ORDER BY entry_ts DESC LIMIT ?
+  `);
   const listTradesStmt = db.prepare(
     'SELECT * FROM backtest_trades WHERE run_id = ? ORDER BY entry_ts DESC LIMIT ?',
   );
@@ -89,5 +94,7 @@ export function createBacktestRepository(db) {
         symbols: row.symbols_json ? JSON.parse(row.symbols_json) : {},
       })),
     listTrades: (runId, limit = 2000) => listTradesStmt.all(runId, limit),
+    tradesForCell: (runId, strategyId, regime, marketType, limit = 300) =>
+      tradesCellStmt.all(runId, strategyId, regime, marketType, Math.max(1, Math.min(1000, limit))),
   };
 }

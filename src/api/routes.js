@@ -227,6 +227,21 @@ export function createApiRouter(context) {
         return res.end(payload);
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/backtest/trades') {
+        const runId = Number(url.searchParams.get('runId'));
+        const strategyId = url.searchParams.get('strategy');
+        const regime = url.searchParams.get('regime');
+        const marketType = url.searchParams.get('market');
+        const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit') || 300)));
+        if (!runId || !strategyId || !regime || !marketType) {
+          return sendJson(res, 400, { ok: false, error: 'cell_required' });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          trades: repos.backtest.tradesForCell(runId, strategyId, regime, marketType, limit),
+        });
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/backtest/cells') {
         const runId = Number(url.searchParams.get('runId'));
         if (!runId) return sendJson(res, 400, { ok: false, error: 'runId_required' });
@@ -432,6 +447,10 @@ export function createApiRouter(context) {
         return sendJson(res, 200, { ok: true, break: context.breakEngine.status() });
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/break/history') {
+        return sendJson(res, 200, { ok: true, sessions: repos.break.history(20) });
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/break/start') {
         const body = await readJsonBody(req);
         const status = context.breakEngine.start({
@@ -470,7 +489,13 @@ export function createApiRouter(context) {
       }
 
       if (req.method === 'GET' && url.pathname === '/api/risk') {
-        return sendJson(res, 200, { ok: true, risk: context.risk.status(), live: context.liveGate.status() });
+        return sendJson(res, 200, {
+          ok: true,
+          risk: context.risk.status(),
+          live: context.liveGate.status(),
+          breaches: repos.risk.breaches(50),
+          resets: repos.risk.resets(30),
+        });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/risk/reset') {

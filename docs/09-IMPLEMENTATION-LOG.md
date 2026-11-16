@@ -535,10 +535,12 @@ below. Power is OFF, mode is PAPER, no positions are open, and the dashboard is 
 ### Live crash test
 
 - Opened manual paper position #3 (BTCUSD long, $100 notional).
-- Killed the process with `kill -9` (PID 35376).
-- launchd/PowerStation restarted it automatically; dashboard returned.
-- Boot state: **Power OFF**, **1 open position recovered** with the same side/manual flag.
-- Closed it after recovery: net −$0.12; open positions 0; Power OFF.
+- Killed the process with `kill -9`.
+- The process **stayed stopped**; launchd did not restart it (KeepAlive disabled). Only
+  PowerStation can start it.
+- Started via PowerStation; dashboard returned and booted **Power OFF**.
+- **1 open position recovered** with the same side/manual flag; closed after recovery:
+  net −$0.12; open positions 0; Engine OFF.
 - Notifications unread after the cycle: 4; latest backup present.
 
 ### Feature register audit
@@ -563,3 +565,46 @@ below. Power is OFF, mode is PAPER, no positions are open, and the dashboard is 
 
 **M11 exit tests:** 115/115 automated tests pass; real crash/restart and backup/drill
 verified; placeholder audit clean; feature register audited; app left idle in paper mode.
+
+---
+
+## M11 follow-up — process control and visibility pass (2026-11-16)
+
+### Only PowerStation controls the process
+
+- launchd agent changed to `RunAtLoad=false` **and `KeepAlive=false`**.
+- No in-app action, endpoint, script or automatic restart starts or stops the process.
+- The header control was renamed from **Power** to **Engine**; it only starts/stops
+  background work (timers, sockets, market sync, strategy evaluation). The app process
+  remains untouched.
+- Live test: `kill -9` left the process **stopped** (no auto-restart). PowerStation start
+  brought it back, booted Engine OFF, recovered the open paper position, and it was closed
+  normally.
+
+### Stored-but-unrendered closure
+
+Rendered now (previously stored only):
+
+- market: OI, volume, spot price, bid/ask + depth, maker fee, tick/contract, initial and
+  maintenance margin, universe depth and volatility suitability;
+- strategies: version, parameter snapshot, signal eligibility/version/features;
+- regime inputs (ADX, ATR%, volatility percentile, EMA20/50) and click-through regime history;
+- Edge: average win/loss, payoff, consistency, score components, gate results, score history;
+- backtest cells: version, parameters, per-symbol counts, walk-forward folds, gate state and
+  recent stored trades;
+- trades: fills, client order IDs, order type, gross P&L, funding, spread, slippage, TDS
+  estimate, leverage, regime, signal ID, time stop, break session, updated time;
+- risk: day-start equity, all breaches (resolved/unresolved) and reset history;
+- Break: session + disposition history;
+- notifications: per-channel delivery result and data payload (tooltip);
+- backups: trigger, error, manifest (tooltip);
+- audit: detail, hash and previous hash (tooltip).
+
+Still not rendered by design: raw provider JSON (`products.raw_json`, `ticker.raw_json`),
+internal hash-chain internals beyond tooltips, migration table, unused `settings`/`events`
+tables, and allocation/score component JSON (available via tooltips/dialogs where useful).
+No trading, risk, wallet, order, fill, signal, regime, Edge, backtest, notification or
+backup record is invisible.
+
+**Verification:** 115/115 tests pass; placeholder audit clean; UI checked for Strategies,
+Edge, Settings, Logs, Trades, Wallet and market metadata.

@@ -1,6 +1,7 @@
 #!/bin/bash
-# Installs the HouseFly launchd agent. RunAtLoad=false: launchd does NOT start the app
-# at login; PowerStation starts it on demand (launchctl kickstart com.housefly.server).
+# Installs the HouseFly launchd agent. RunAtLoad=false and KeepAlive=false: launchd does
+# NOT start or restart the app by itself. PowerStation is the only supervisor
+# (launchctl kickstart to start, bootout to stop).
 set -euo pipefail
 
 ROOT="/Users/dinesh/Documents/GitHub/HouseFly"
@@ -20,5 +21,5 @@ launchctl bootout "gui/$UID_NUM/com.housefly.server" 2>/dev/null || true
 launchctl bootstrap "gui/$UID_NUM" "$DEST"
 
 echo "installed $DEST"
-echo "the agent is loaded but not running (RunAtLoad=false)."
-echo "PowerStation starts it with: launchctl kickstart gui/$UID_NUM/com.housefly.server"
+echo "the agent is loaded but not running (RunAtLoad=false, KeepAlive=false)."
+echo "PowerStation is the only supervisor; nothing starts or restarts the app by itself."

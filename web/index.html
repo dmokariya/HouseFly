@@ -47,9 +47,9 @@
     <main class="layout">
       <section id="view-overview" class="view grid" aria-label="System overview">
         <article class="card">
-          <h2>Power &amp; engine</h2>
+          <h2>Engine</h2>
           <dl>
-            <div><dt>Power</dt><dd id="powerState">—</dd></div>
+            <div><dt>Engine</dt><dd id="powerState">—</dd></div>
             <div><dt>AutoTrader</dt><dd id="autoTraderState">—</dd></div>
             <div><dt>Scheduler</dt><dd id="schedulerState">—</dd></div>
             <div><dt>Background tasks</dt><dd id="taskCount">—</dd></div>
@@ -97,7 +97,7 @@
             <div><dt>Server</dt><dd id="srvBind" class="mono small">—</dd></div>
             <div><dt>Node</dt><dd id="srvNode" class="mono small">—</dd></div>
           </dl>
-          <p class="hint">Sockets start with Power ON and stop with Power OFF. REST and WebSocket traffic both use the trueIP proxy.</p>
+          <p class="hint">Sockets start with Engine ON and stop with Engine OFF. REST and WebSocket traffic both use the trueIP proxy.</p>
         </article>
 
         <article class="card">
@@ -163,6 +163,7 @@
                   <th>Spread</th>
                   <th>Fee RT</th>
                   <th>Funding</th>
+                  <th>OI</th>
                   <th>ATR%</th>
                   <th>Regime</th>
                   <th>Score</th>
@@ -198,7 +199,7 @@
               <div class="market-table-wrap short">
                 <table class="market-table small-table">
                   <thead>
-                    <tr><th>ID</th><th>Name</th><th>Regimes</th><th>Markets</th><th>State</th><th>Signals</th></tr>
+                    <tr><th>ID</th><th>Name</th><th>Version</th><th>Regimes</th><th>Markets</th><th>State</th><th>Params</th><th>Signals</th></tr>
                   </thead>
                   <tbody id="stRows"></tbody>
                 </table>
@@ -210,11 +211,22 @@
               <div class="market-table-wrap short">
                 <table class="market-table small-table">
                   <thead>
-                    <tr><th>Time</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>R:R</th><th>Regime</th><th>Status</th></tr>
+                    <tr><th>Time</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>R:R</th><th>Regime</th><th>Eligible</th><th>Version</th><th>Features</th><th>Status</th></tr>
                   </thead>
                   <tbody id="stSignalRows"></tbody>
                 </table>
               </div>
+            </div>
+
+            <div class="panel-like">
+              <h2>Regime inputs</h2>
+              <div class="market-table-wrap short">
+                <table class="market-table small-table">
+                  <thead><tr><th>Symbol</th><th>Regime</th><th>Conf</th><th>ADX</th><th>ATR%</th><th>Vol pct</th><th>EMA20</th><th>EMA50</th></tr></thead>
+                  <tbody id="regimeRows"></tbody>
+                </table>
+              </div>
+              <p class="hint">Click a row to view its stored regime history.</p>
             </div>
 
             <div class="panel-like">
@@ -287,7 +299,7 @@
                 <tr>
                   <th>Strategy</th><th>Type</th><th>Regime</th><th>Source</th><th>N</th>
                   <th>Win%</th><th>PF</th><th>Exp</th><th>LCB</th><th>DD%</th>
-                  <th>Friction×</th><th>Stability</th><th>Score</th><th>Rank</th><th>State</th><th>Gates</th>
+                  <th>Friction×</th><th>Stability</th><th>AvgWin</th><th>AvgLoss</th><th>Payoff</th><th>Consistency</th><th>Score</th><th>Rank</th><th>State</th><th>Gates</th>
                 </tr>
               </thead>
               <tbody id="edRows"></tbody>
@@ -488,7 +500,7 @@
             <p class="hint" id="backupPath">—</p>
             <div class="market-table-wrap short">
               <table class="market-table small-table">
-                <thead><tr><th>Time</th><th>File</th><th>Size</th><th>Integrity</th><th>Status</th><th>SHA</th></tr></thead>
+                <thead><tr><th>Time</th><th>File</th><th>Size</th><th>Integrity</th><th>Status</th><th>Trigger</th><th>SHA</th></tr></thead>
                 <tbody id="backupRows"></tbody>
               </table>
             </div>
@@ -498,6 +510,11 @@
           <div class="panel-like">
             <h2>Breaches / resets</h2>
             <ul id="breachRows" class="audit"></ul>
+          </div>
+
+          <div class="panel-like">
+            <h2>Break history</h2>
+            <ul id="breakHistory" class="audit"></ul>
           </div>
         </div>
       </section>
@@ -575,7 +592,7 @@
       <form method="dialog">
         <h2>Positions are open</h2>
         <p class="dialog-copy">
-          Power OFF stops all local management. Exchange-side protective orders remain, but
+          Engine OFF stops all local management. Exchange-side protective orders remain, but
           HouseFly will no longer trail, exit or reconcile positions.
         </p>
         <p class="dialog-copy">Type <strong>ACKNOWLEDGE</strong> to confirm you accept this.</p>
@@ -583,7 +600,7 @@
         <div class="dialog-actions">
           <button class="btn" value="cancel" type="submit">Cancel</button>
           <button id="ackConfirm" class="btn danger" value="confirm" type="submit" disabled>
-            Power OFF anyway
+            Engine OFF anyway
           </button>
         </div>
       </form>

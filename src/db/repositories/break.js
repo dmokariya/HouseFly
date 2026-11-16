@@ -12,6 +12,7 @@ export function createBreakRepository(db) {
   const dispositionsStmt = db.prepare(
     'SELECT * FROM break_dispositions WHERE session_id = ? ORDER BY position_id',
   );
+  const sessionsStmt = db.prepare('SELECT * FROM break_sessions ORDER BY id DESC LIMIT ?');
 
   return {
     start: (note = null) => Number(startStmt.run(Date.now(), note).lastInsertRowid),
@@ -21,5 +22,10 @@ export function createBreakRepository(db) {
     addDisposition: (sessionId, positionId, action, note = null) =>
       dispositionInsertStmt.run(sessionId, positionId, action, Date.now(), note),
     dispositions: (sessionId) => dispositionsStmt.all(sessionId),
+    history: (limit = 20) =>
+      sessionsStmt.all(Math.max(1, Math.min(100, limit))).map((session) => ({
+        ...session,
+        dispositions: dispositionsStmt.all(session.id),
+      })),
   };
 }

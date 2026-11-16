@@ -309,7 +309,7 @@ actions available.
 **Status: COMPLETE (2026-11-16).** Evidence in
 [09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
 acceptance test covers paper day, breach, Break, backup/drill and crash recovery; real
-`kill -9` restart recovered a position and booted Power OFF; stale quotes rejected;
+`kill -9` left the process stopped (no auto-restart), PowerStation start recovered a position and booted Power OFF; stale quotes rejected;
 placeholder audit clean; feature register has no Planned rows (F64 documented as
 Implemented with the funding-unit blocker).
 

@@ -29,6 +29,7 @@ const strategies = {
   lastRun: null,
   signals: [],
   decisions: [],
+  regimes: [],
 };
 
 const backtests = {
@@ -165,9 +166,9 @@ function render(status) {
   const p = status.power;
   const powerBtn = $('powerBtn');
   powerBtn.disabled = p.safeMode;
-  powerBtn.textContent = p.power === 'on' ? 'POWER OFF' : 'POWER ON';
+  powerBtn.textContent = p.power === 'on' ? 'ENGINE OFF' : 'ENGINE ON';
   powerBtn.className = `btn power ${p.power === 'on' ? 'is-on' : 'is-off'}`;
-  powerBtn.title = p.safeMode ? 'Blocked by SAFE MODE' : '';
+  powerBtn.title = p.safeMode ? 'Blocked by SAFE MODE' : 'Starts/stops all background work only; PowerStation controls the app process';
 
   setText('powerState', p.power.toUpperCase(), p.power === 'on' ? 'ok' : '');
   const autoOn = status.autoTrader === 'on';
@@ -190,7 +191,7 @@ function render(status) {
     'powerHint',
     p.power === 'on'
       ? 'Background tasks and both Delta sockets run while Power is ON.'
-      : 'Power OFF: only the HTTP dashboard is running. No timers, no sockets, no strategy evaluation.',
+      : 'Engine OFF: only the HTTP dashboard is running. No timers, no sockets, no strategy evaluation. PowerStation controls the process itself.',
   );
 
   setText('riskProfile', String(status.risk.profile || '—').toUpperCase());
@@ -267,17 +268,17 @@ function render(status) {
       value: status.risk.ok ? 'match' : 'mismatch',
     },
     {
-      label: 'Power starts OFF on every boot',
+      label: 'Engine starts OFF on every boot',
       state: status.power.bootedAt ? 'pass' : 'warn',
       value: 'policy',
     },
     {
-      label: 'Scheduler follows Power state',
+      label: 'Scheduler follows Engine state',
       state: status.power.scheduler.running === (status.power.power === 'on') ? 'pass' : 'fail',
       value: status.power.scheduler.running ? 'running' : 'stopped',
     },
     {
-      label: 'Sockets follow Power state',
+      label: 'Sockets follow Engine state',
       state:
         status.power.power === 'on'
           ? ['open', 'connecting', 'reconnecting', 'disabled'].includes(pub.state)
@@ -381,6 +382,7 @@ async function loadAudit() {
       actor.className = 'a-actor';
       actor.textContent = row.actor;
       li.append(time, action, actor);
+      li.title = JSON.stringify({ detail: row.detail, hash: row.hash, prevHash: row.prev_hash });
       list.appendChild(li);
     }
     if (!rows.length) {
@@ -400,7 +402,7 @@ async function setPower(action, acknowledgeProtectiveOrders = false) {
     const body = { action };
     if (acknowledgeProtectiveOrders) body.acknowledgeProtectiveOrders = true;
     await api('/api/power', { method: 'POST', body: JSON.stringify(body) });
-    toast(action === 'on' ? 'Power ON — background tasks and sockets started.' : 'Power OFF — background tasks and sockets stopped.');
+    toast(action === 'on' ? 'Engine ON — background tasks and sockets started.' : 'Engine OFF — background tasks and sockets stopped. The app process is unchanged.');
   } catch (err) {
     if (err.code === 'POSITIONS_OPEN' && action === 'off') {
       openAckDialog();
@@ -509,6 +511,7 @@ function renderMarket() {
       fixed(row.metrics?.spreadBps, 1),
       fixed(row.metrics?.roundTripFeeBps ?? row.metrics?.feeBps, 1),
       row.market_type === 'perp' ? fixed(row.metrics?.fundingBpsPer8h, 2) : '—',
+      compactNumber(row.ticker?.oi),
       fixed(row.metrics?.atrPct, 2),
       row.regime ? `${row.regime.regime} ${(row.regime.confidence * 100).toFixed(0)}%` : '—',
       fixed(row.score, 1),
@@ -520,7 +523,7 @@ function renderMarket() {
       if (index === 3 && change !== null && change !== undefined) {
         td.className = change >= 0 ? 'pos' : 'neg';
       }
-      if (index === 11) {
+      if (index === 12) {
         td.innerHTML = `<span class="pill ${row.eligible ? 'pill-yes' : 'pill-no'}">${row.eligible ? 'eligible' : 'gated'}</span>`;
       }
       tr.appendChild(td);
@@ -535,9 +538,9 @@ function renderMarket() {
   if (!filtered.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 12;
+    td.colSpan = 13;
     td.className = 'hint';
-    td.textContent = 'No universe rows yet. Power ON and press Refresh market, or run a backfill.';
+    td.textContent = 'No universe rows yet. Turn the Engine ON and press Refresh market, or run a backfill.';
     tr.appendChild(td);
     tbody.appendChild(tr);
   }
@@ -567,11 +570,21 @@ async function renderMarketDetail(row) {
     ['Price', fixed(row.ticker?.price)],
     ['24h', row.ticker?.change24hPct === null ? '—' : `${fixed(row.ticker?.change24hPct)}%`],
     ['Turnover', compactNumber(row.metrics?.turnoverUsd ?? row.metrics?.turnoverInr)],
+    ['Volume', compactNumber(row.ticker?.volume)],
+    ['OI (contracts)', row.market_type === 'perp' ? compactNumber(row.ticker?.oi) : 'none'],
+    ['Spot price', row.ticker?.spotPrice === null || row.ticker?.spotPrice === undefined ? '—' : fixed(row.ticker?.spotPrice)],
+    ['Bid / ask', `${fixed(row.ticker?.bestBid)} / ${fixed(row.ticker?.bestAsk)}`],
+    ['Depth bid / ask', `${compactNumber(row.ticker?.bidSize)} / ${compactNumber(row.ticker?.askSize)}`],
     ['Spread bps', fixed(row.metrics?.spreadBps, 2)],
-    ['Fee', `${fixed(row.metrics?.roundTripFeeBps ?? row.metrics?.feeBps, 2)} bps`],
+    ['Taker fee', `${fixed(row.metrics?.roundTripFeeBps ?? row.metrics?.feeBps, 2)} bps`],
+    ['Maker fee', row.product?.makerFee === undefined ? '—' : `${fixed(Number(row.product.makerFee) * 10_000, 2)} bps`],
     ['Funding / 8h', row.market_type === 'perp' ? `${fixed(row.metrics?.fundingBpsPer8h, 2)} bps` : 'none'],
     ['ATR %', fixed(row.metrics?.atrPct, 2)],
     ['History', `${row.metrics?.historyDays ?? 0} days`],
+    ['Depth (universe)', compactNumber(row.metrics?.depthUsd ?? row.metrics?.depthInr)],
+    ['Vol suitability', row.metrics?.volSuitability === undefined ? '—' : fixed(row.metrics.volSuitability, 3)],
+    ['Tick / contract', `${row.product?.tickSize ?? '—'} / ${row.product?.contractValue ?? '—'}`],
+    ['Initial / maint. margin', `${row.product?.initialMargin ?? '—'} / ${row.product?.maintenanceMargin ?? '—'}`],
     ['Score', fixed(row.score, 1)],
     ['Regime', row.regime ? `${row.regime.regime} (${(row.regime.confidence * 100).toFixed(0)}%)` : '—'],
   ];
@@ -787,15 +800,17 @@ async function ensureStrategies() {
 }
 
 async function reloadStrategies() {
-  const [list, signalList, decisionList] = await Promise.all([
+  const [list, signalList, decisionList, regimeList] = await Promise.all([
     api('/api/strategies'),
     api('/api/signals?limit=40'),
     api('/api/decisions?limit=40'),
+    api('/api/market/regimes'),
   ]);
   strategies.rows = list.strategies;
   strategies.lastRun = list.lastRun;
   strategies.signals = signalList.signals;
   strategies.decisions = decisionList.decisions;
+  strategies.regimes = regimeList.regimes;
   strategies.loaded = true;
   renderStrategies();
 }
@@ -820,15 +835,21 @@ function renderStrategies() {
     const cells = [
       strategy.id,
       strategy.name,
+      strategy.version,
       strategy.regimes.join(', '),
       strategy.marketTypes.join(', '),
       strategy.state,
+      Object.entries(strategy.params || {})
+        .slice(0, 4)
+        .map(([key, value]) => `${key}=${value}`)
+        .join(', '),
       `${strategy.counts.accepted}/${strategy.counts.total}`,
     ];
     cells.forEach((value, index) => {
       const td = document.createElement('td');
       td.textContent = value;
-      if (index === 4) td.className = strategy.state === 'live' ? 'state-live' : 'state-shadow';
+      if (index === 5) td.className = strategy.state === 'live' ? 'state-live' : 'state-shadow';
+      if (index === 6) td.title = JSON.stringify(strategy.params || {});
       tr.appendChild(td);
     });
     rows.appendChild(tr);
@@ -838,8 +859,7 @@ function renderStrategies() {
   signalRows.textContent = '';
   for (const signal of strategies.signals) {
     const tr = document.createElement('tr');
-    const cells = [
-      istDateTime.format(new Date(signal.ts)),
+    const cells = [      istDateTime.format(new Date(signal.ts)),
       signal.strategy_id,
       signal.symbol,
       signal.side,
@@ -848,12 +868,16 @@ function renderStrategies() {
       signal.target === null ? 'trail' : fixed(signal.target),
       signal.rr === null ? '—' : String(signal.rr),
       signal.regime ? `${signal.regime} ${(signal.regime_confidence * 100).toFixed(0)}%` : '—',
+      signal.eligible ? 'yes' : 'no',
+      signal.version,
+      JSON.stringify(signal.features || {}).slice(0, 60),
       signal.status,
     ];
     cells.forEach((value, index) => {
       const td = document.createElement('td');
       td.textContent = value;
       if (index === 3) td.className = signal.side === 'long' ? 'pos' : 'neg';
+      if (index === 11) td.title = JSON.stringify({ features: signal.features || {}, reasons: signal.reasons || [] });
       tr.appendChild(td);
     });
     signalRows.appendChild(tr);
@@ -861,11 +885,43 @@ function renderStrategies() {
   if (!strategies.signals.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 10;
+    td.colSpan = 13;
     td.className = 'hint';
     td.textContent = 'No shadow signals yet. Run an evaluation.';
     tr.appendChild(td);
     signalRows.appendChild(tr);
+  }
+
+  const regimeRows = $('regimeRows');
+  regimeRows.textContent = '';
+  for (const regime of strategies.regimes || []) {
+    const tr = document.createElement('tr');
+    const inputs = regime.inputs || {};
+    for (const value of [
+      regime.symbol,
+      regime.regime,
+      `${(Number(regime.confidence) * 100).toFixed(0)}%`,
+      fixed(inputs.adx, 1),
+      fixed(inputs.atrPct, 2),
+      fixed(inputs.volPercentile, 1),
+      fixed(inputs.ema20, 2),
+      fixed(inputs.ema50, 2),
+    ]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.appendChild(td);
+    }
+    tr.addEventListener('click', () => openRegimeHistory(regime.symbol));
+    regimeRows.appendChild(tr);
+  }
+  if (!(strategies.regimes || []).length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 8;
+    td.className = 'hint';
+    td.textContent = 'No instrument regimes yet. Run an evaluation or wait for the next bar.';
+    tr.appendChild(td);
+    regimeRows.appendChild(tr);
   }
 
   const feed = $('stDecisions');
@@ -878,6 +934,7 @@ function renderStrategies() {
     const text = document.createElement('span');
     text.className = 'a-action';
     text.textContent = `${decision.action}${decision.strategy_id ? ` · ${decision.strategy_id}` : ''}${decision.symbol ? ` · ${decision.symbol}` : ''}${decision.reason ? ` — ${decision.reason}` : ''}`;
+    if (decision.detail) text.title = JSON.stringify(decision.detail);
     const actor = document.createElement('span');
     actor.className = 'a-actor';
     actor.textContent = decision.action;
@@ -891,8 +948,37 @@ function renderStrategies() {
   }
 }
 
-async function runStrategies() {
-  const button = $('stRun');
+async function openRegimeHistory(symbol) {
+  try {
+    const data = await api(`/api/market/regime-history?symbol=${encodeURIComponent(symbol)}&limit=40`);
+    setText('tradeDialogTitle', `${symbol} · regime history`);
+    const body = $('tradeDialogBody');
+    body.textContent = '';
+    const table = document.createElement('table');
+    table.innerHTML = '<thead><tr><th>Time (IST)</th><th>Regime</th><th>Confidence</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+    for (const row of data.history) {
+      const tr = document.createElement('tr');
+      for (const value of [
+        istDateTime.format(new Date(row.ts)),
+        row.regime,
+        `${(Number(row.confidence) * 100).toFixed(0)}%`,
+      ]) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    body.appendChild(table);
+    $('tradeDialog').showModal();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function runStrategies() {  const button = $('stRun');
   button.disabled = true;
   try {
     const result = await api('/api/strategies/run', { method: 'POST', body: '{}' });
@@ -932,6 +1018,7 @@ function renderBacktestRuns() {
     const summary = run.summary || {};
     meta.textContent = `${summary.trades ?? '—'} trades · ${summary.liveEligible ?? '—'} eligible`;
     button.append(title, meta);
+    button.title = JSON.stringify(run.options || {});
     button.addEventListener('click', () => selectBacktestRun(run.id));
     container.appendChild(button);
   }
@@ -987,6 +1074,7 @@ function renderBacktestCells(cells) {
       if (index === 11) td.title = cell.gated ? cell.gateReasons.join(', ') : 'passes all gates';
       tr.appendChild(td);
     });
+    tr.addEventListener('click', () => openBacktestCellDetails(cell));
     tbody.appendChild(tr);
   }
   if (!cells.length) {
@@ -1000,8 +1088,143 @@ function renderBacktestCells(cells) {
   }
 }
 
-async function runBacktest() {
-  const button = $('btRun');
+async function openBacktestCellDetails(cell) {
+  if (!backtests.selectedId) return;
+  try {
+    setText(
+      'tradeDialogTitle',
+      `${cell.strategy_id} · ${cell.regime}/${cell.market_type} · backtest cell`,
+    );
+    const body = $('tradeDialogBody');
+    body.textContent = '';
+    const facts = document.createElement('div');
+    facts.className = 'detail-grid';
+    const rows = [
+      ['Run', backtests.selectedId],
+      ['Version', cell.version || '—'],
+      ['Trades', cell.trades],
+      ['Wins / losses', `${cell.wins} / ${cell.losses}`],
+      ['Win rate', cell.win_rate === null ? '—' : `${(cell.win_rate * 100).toFixed(1)}%`],
+      ['Gross P&L', money(cell.gross_pnl, cell.market_type === 'spot' ? '₹' : '$')],
+      ['Fees', money(cell.fees, '$')],
+      ['Spread', money(cell.spread_cost, '$')],
+      ['Slippage', money(cell.slippage_cost, '$')],
+      ['Funding', `${money(cell.funding_cost, '$')} (excluded)`],
+      ['Net P&L', money(cell.net_pnl, cell.market_type === 'spot' ? '₹' : '$')],
+      ['Profit factor', fixed(cell.profit_factor, 2)],
+      ['Expectancy', fixed(cell.expectancy, 2)],
+      ['Avg win / loss', `${fixed(cell.avg_win, 2)} / ${fixed(cell.avg_loss, 2)}`],
+      ['Payoff', fixed(cell.payoff, 2)],
+      ['Max DD', cell.max_dd_pct === null ? '—' : `${fixed(cell.max_dd_pct, 1)}%`],
+      ['Consistency', fixed(cell.consistency, 2)],
+      ['Friction ×', fixed(cell.friction_multiple, 2)],
+      ['Sharpe', fixed(cell.sharpe, 3)],
+      ['LCB', fixed(cell.lcb, 2)],
+      ['Stability', fixed(cell.stability, 2)],
+      ['State', cell.gated ? 'gated' : 'paper-eligible'],
+    ];
+    for (const [label, value] of rows) {
+      const item = document.createElement('div');
+      const key = document.createElement('span');
+      key.textContent = label;
+      const val = document.createElement('span');
+      val.textContent = String(value ?? '—');
+      item.append(key, val);
+      facts.appendChild(item);
+    }
+    body.appendChild(facts);
+
+    if (cell.params && Object.keys(cell.params).length) {
+      const paramsTitle = document.createElement('h3');
+      paramsTitle.textContent = 'Parameter snapshot';
+      body.appendChild(paramsTitle);
+      const pre = document.createElement('pre');
+      pre.className = 'response';
+      pre.textContent = JSON.stringify(cell.params, null, 2);
+      body.appendChild(pre);
+    }
+    if (cell.symbols && Object.keys(cell.symbols).length) {
+      const symbolsTitle = document.createElement('h3');
+      symbolsTitle.textContent = 'Trades by symbol';
+      body.appendChild(symbolsTitle);
+      const pre = document.createElement('pre');
+      pre.className = 'response';
+      pre.textContent = JSON.stringify(cell.symbols, null, 2);
+      body.appendChild(pre);
+    }
+    if (cell.wf?.folds?.length) {
+      const wfTitle = document.createElement('h3');
+      wfTitle.textContent = 'Walk-forward folds';
+      body.appendChild(wfTitle);
+      const table = document.createElement('table');
+      table.innerHTML =
+        '<thead><tr><th>IS N</th><th>IS exp</th><th>Val N</th><th>Val exp</th><th>OOS N</th><th>OOS exp</th><th>Stability</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const fold of cell.wf.folds) {
+        const tr = document.createElement('tr');
+        for (const value of [
+          fold.is.trades,
+          fixed(fold.is.expectancy, 2),
+          fold.validation.trades,
+          fixed(fold.validation.expectancy, 2),
+          fold.oos.trades,
+          fixed(fold.oos.expectancy, 2),
+          fold.stability === null ? '—' : fixed(fold.stability, 2),
+        ]) {
+          const td = document.createElement('td');
+          td.textContent = String(value);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      body.appendChild(table);
+    }
+
+    const data = await api(
+      `/api/backtest/trades?runId=${backtests.selectedId}&strategy=${encodeURIComponent(cell.strategy_id)}&regime=${encodeURIComponent(cell.regime)}&market=${encodeURIComponent(cell.market_type)}&limit=200`,
+    );
+    const tradesTitle = document.createElement('h3');
+    tradesTitle.textContent = `Recent trades (${data.trades.length})`;
+    body.appendChild(tradesTitle);
+    if (data.trades.length) {
+      const table = document.createElement('table');
+      table.innerHTML =
+        '<thead><tr><th>Entry</th><th>Exit</th><th>Symbol</th><th>Side</th><th>Net</th><th>Reason</th><th>MFE%</th><th>MAE%</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const trade of data.trades) {
+        const tr = document.createElement('tr');
+        for (const value of [
+          istDateTime.format(new Date(trade.entry_ts)),
+          istDateTime.format(new Date(trade.exit_ts)),
+          trade.symbol,
+          trade.side,
+          fixed(trade.net_pnl, 2),
+          trade.exit_reason,
+          fixed(trade.mfe_pct, 2),
+          fixed(trade.mae_pct, 2),
+        ]) {
+          const td = document.createElement('td');
+          td.textContent = String(value);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      body.appendChild(table);
+    } else {
+      const hint = document.createElement('p');
+      hint.className = 'hint';
+      hint.textContent = 'No trades stored for this cell.';
+      body.appendChild(hint);
+    }
+    $('tradeDialog').showModal();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function runBacktest() {  const button = $('btRun');
   button.disabled = true;
   try {
     const days = Number($('btDays').value);
@@ -1089,7 +1312,11 @@ function renderEdge() {
   if (idle.length) {
     idleBanner.classList.remove('hidden');
     idleBanner.textContent = `IDLE CAPITAL — live allocation is 0% for ${idle
-      .map((row) => (row.wallet === 'perp' ? 'perps' : 'spot'))
+      .map((row) => {
+        const wallet = row.wallet === 'perp' ? 'perps' : 'spot';
+        const detail = row.details || {};
+        return `${wallet} (${row.reason || 'no eligible cells'}, day ${detail.daysEligible ?? 0}${detail.rampRemaining ? `, ramp ${detail.rampRemaining}` : ''})`;
+      })
       .join(' + ')}. No cell passes the live gates. Paper evidence continues.`;
   } else {
     idleBanner.classList.add('hidden');
@@ -1118,6 +1345,10 @@ function renderEdge() {
       cell.max_dd_pct === null ? '—' : Number(cell.max_dd_pct).toFixed(1),
       cell.friction_multiple === null ? '—' : Number(cell.friction_multiple).toFixed(2),
       cell.stability === null ? '—' : Number(cell.stability).toFixed(2),
+      cell.avg_win === null ? '—' : Number(cell.avg_win).toFixed(2),
+      cell.avg_loss === null ? '—' : Number(cell.avg_loss).toFixed(2),
+      cell.payoff === null ? '—' : Number(cell.payoff).toFixed(2),
+      cell.consistency === null ? '—' : Number(cell.consistency).toFixed(2),
       cell.score === null ? '—' : Number(cell.score).toFixed(1),
       cell.rank_pct === null ? '—' : Number(cell.rank_pct).toFixed(0),
       cell.state,
@@ -1126,18 +1357,19 @@ function renderEdge() {
     values.forEach((value, index) => {
       const td = document.createElement('td');
       td.textContent = value;
-      if (index === 15) td.title = cell.gateReasons?.join(', ') || 'all gates pass';
-      if (index === 14) {
+      if (index === 19) td.title = cell.gateReasons?.join(', ') || 'all gates pass';
+      if (index === 18) {
         td.className = ['live', 'live_candidate'].includes(cell.state) ? 'pos' : '';
       }
       tr.appendChild(td);
     });
+    tr.addEventListener('click', () => openEdgeDetails(cell));
     tbody.appendChild(tr);
   }
   if (!rows.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 16;
+    td.colSpan = 20;
     td.className = 'hint';
     td.textContent = 'No scored cells yet. Evaluate after a backtest or paper trades.';
     tr.appendChild(td);
@@ -1146,8 +1378,9 @@ function renderEdge() {
 
   const allocations = $('allocationRows');
   allocations.textContent = '';
-  for (const row of data.allocations || []) {
+    for (const row of data.allocations || []) {
     const tr = document.createElement('tr');
+    tr.title = JSON.stringify({ caps: row.caps_json, reason: row.reason });
     for (const value of [
       row.strategy_id,
       row.regime,
@@ -1183,6 +1416,7 @@ function renderEdge() {
     const text = document.createElement('span');
     text.className = 'a-action';
     text.textContent = `${row.strategy_id} ${row.regime}/${row.market_type}: ${row.from_state} → ${row.to_state} · score ${row.score === null ? '—' : Number(row.score).toFixed(1)}`;
+    text.title = row.reasons_json || '';
     const actor = document.createElement('span');
     actor.className = 'a-actor';
     actor.textContent = row.actor || 'system';
@@ -1196,8 +1430,101 @@ function renderEdge() {
   }
 }
 
-async function evaluateEdge() {
-  const button = $('edEvaluate');
+async function openEdgeDetails(cell) {
+  try {
+    setText('tradeDialogTitle', `${cell.strategy_id} · ${cell.regime}/${cell.market_type} · ${cell.source}`);
+    const body = $('tradeDialogBody');
+    body.textContent = '';
+    const facts = document.createElement('div');
+    facts.className = 'detail-grid';
+    const rows = [
+      ['Trades', cell.trades],
+      ['Wins / losses', `${cell.wins} / ${cell.losses}`],
+      ['Win rate', cell.win_rate === null ? '—' : `${(cell.win_rate * 100).toFixed(1)}%`],
+      ['Gross P&L', money(cell.gross_pnl, cell.market_type === 'spot' ? '₹' : '$')],
+      ['Fees', money(cell.fees, '$')],
+      ['Funding', money(cell.funding_cost, '$')],
+      ['Spread', money(cell.spread_cost, '$')],
+      ['Slippage', money(cell.slippage_cost, '$')],
+      ['Net P&L', money(cell.net_pnl, cell.market_type === 'spot' ? '₹' : '$')],
+      ['Profit factor', fixed(cell.profit_factor, 2)],
+      ['Expectancy', fixed(cell.expectancy, 2)],
+      ['Avg win / loss', `${fixed(cell.avg_win, 2)} / ${fixed(cell.avg_loss, 2)}`],
+      ['Payoff', fixed(cell.payoff, 2)],
+      ['LCB', fixed(cell.lcb, 2)],
+      ['Max DD', cell.max_dd_pct === null ? '—' : `${fixed(cell.max_dd_pct, 1)}%`],
+      ['Consistency', fixed(cell.consistency, 2)],
+      ['Friction ×', fixed(cell.friction_multiple, 2)],
+      ['Stability', fixed(cell.stability, 2)],
+      ['Score / rank', `${fixed(cell.score, 1)} / ${fixed(cell.rank_pct, 0)}`],
+      ['State', cell.state],
+    ];
+    for (const [label, value] of rows) {
+      const item = document.createElement('div');
+      const key = document.createElement('span');
+      key.textContent = label;
+      const val = document.createElement('span');
+      val.textContent = String(value ?? '—');
+      item.append(key, val);
+      facts.appendChild(item);
+    }
+    body.appendChild(facts);
+    if (cell.metrics?.edge) {
+      const componentsTitle = document.createElement('h3');
+      componentsTitle.textContent = 'Score components';
+      body.appendChild(componentsTitle);
+      const pre = document.createElement('pre');
+      pre.className = 'response';
+      pre.textContent = JSON.stringify(cell.metrics.edge, null, 2);
+      body.appendChild(pre);
+    }
+    const gateTitle = document.createElement('h3');
+    gateTitle.textContent = 'Gate results';
+    body.appendChild(gateTitle);
+    const gates = document.createElement('p');
+    gates.className = 'hint';
+    gates.textContent = (cell.gateReasons || []).join(', ') || 'All gates pass.';
+    body.appendChild(gates);
+
+    const data = await api(
+      `/api/edge/history?strategy=${encodeURIComponent(cell.strategy_id)}&regime=${encodeURIComponent(cell.regime)}&marketType=${encodeURIComponent(cell.market_type)}&source=${encodeURIComponent(cell.source)}`,
+    );
+    const historyTitle = document.createElement('h3');
+    historyTitle.textContent = 'Score history';
+    body.appendChild(historyTitle);
+    if (data.history.length) {
+      const table = document.createElement('table');
+      table.innerHTML = '<thead><tr><th>Time (IST)</th><th>Score</th><th>State</th><th>Trades</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const row of data.history) {
+        const tr = document.createElement('tr');
+        for (const value of [
+          istDateTime.format(new Date(row.ts)),
+          fixed(row.score, 1),
+          row.state,
+          String(row.trades),
+        ]) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      body.appendChild(table);
+    } else {
+      const hint = document.createElement('p');
+      hint.className = 'hint';
+      hint.textContent = 'No prior history for this cell.';
+      body.appendChild(hint);
+    }
+    $('tradeDialog').showModal();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function evaluateEdge() {  const button = $('edEvaluate');
   button.disabled = true;
   try {
     const result = await api('/api/edge/evaluate', { method: 'POST', body: '{}' });
@@ -1214,19 +1541,24 @@ async function evaluateEdge() {
 
 /* ---------- Settings and risk ---------- */
 async function loadSettings() {
-  const [risk, live, mode, notificationSettings, backupData] = await Promise.all([
+  const [risk, live, mode, notificationSettings, backupData, breakHistory] = await Promise.all([
     api('/api/risk'),
     api('/api/live/status'),
     api('/api/mode'),
     api('/api/notifications/settings'),
     api('/api/backups'),
+    api('/api/break/history'),
   ]);
   settingsState.risk = risk.risk;
+  settingsState.breaches = risk.breaches || [];
+  settingsState.resets = risk.resets || [];
+  settingsState.breakHistory = breakHistory.sessions || [];
   settingsState.live = live.live;
   settingsState.mode = mode.mode;
   settingsState.backups = backupData;
   renderSettings();
   renderBackups();
+  renderBreakHistory();
   setText(
     'webhookStatus',
     notificationSettings.webhookConfigured
@@ -1261,10 +1593,13 @@ function renderBackups() {
       backup.size_bytes === null ? '—' : bytes(backup.size_bytes),
       backup.integrity_ok ? 'ok' : backup.status === 'failed' ? '—' : 'failed',
       backup.status,
+      backup.trigger || '—',
       backup.sha256 ? `${backup.sha256.slice(0, 12)}…` : '—',
     ]) {
       const td = document.createElement('td');
       td.textContent = value;
+      if (backup.error) td.title = backup.error;
+      if (backup.manifest) td.title = JSON.stringify(backup.manifest);
       tr.appendChild(td);
     }
     rows.appendChild(tr);
@@ -1272,7 +1607,7 @@ function renderBackups() {
   if (!(backups.list || []).length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 6;
+    td.colSpan = 7;
     td.className = 'hint';
     td.textContent = 'No backups yet.';
     tr.appendChild(td);
@@ -1288,8 +1623,35 @@ function renderBackups() {
   );
 }
 
-async function runBackupNow() {
-  try {
+function renderBreakHistory() {
+  const list = $('breakHistory');
+  if (!list) return;
+  list.textContent = '';
+  for (const session of settingsState.breakHistory || []) {
+    const li = document.createElement('li');
+    const time = document.createElement('span');
+    time.className = 'a-time';
+    time.textContent = istDateTime.format(new Date(session.started_at));
+    const text = document.createElement('span');
+    text.className = 'a-action';
+    const actions = (session.dispositions || [])
+      .map((row) => `#${row.position_id}:${row.action}`)
+      .join(' ');
+    text.textContent = `Break ${session.status}${session.ended_at ? ` · ended ${istDateTime.format(new Date(session.ended_at))}` : ''} · ${actions || 'no positions'}`;
+    const actor = document.createElement('span');
+    actor.className = 'a-actor';
+    actor.textContent = session.note || '';
+    li.append(time, text, actor);
+    list.appendChild(li);
+  }
+  if (!(settingsState.breakHistory || []).length) {
+    const li = document.createElement('li');
+    li.textContent = 'No Break sessions recorded.';
+    list.appendChild(li);
+  }
+}
+
+async function runBackupNow() {  try {
     const result = await api('/api/backups/run', { method: 'POST', body: '{}' });
     toast(result.ok ? 'Database backup complete.' : `Backup failed: ${result.result?.error}`, result.ok ? 'info' : 'error');
     await loadSettings();
@@ -1367,6 +1729,7 @@ function renderSettings() {
     const dl = document.createElement('dl');
     for (const [label, value] of [
       ['Equity', money(wallet.equity, wallet.wallet === 'perp' ? '$' : '₹')],
+      ['Day start', money(wallet.dayStart, wallet.wallet === 'perp' ? '$' : '₹')],
       ['Day P&L', wallet.dailyPct === null ? '—' : `${Number(wallet.dailyPct).toFixed(2)}%`],
       ['Drawdown', wallet.drawdownPct === null ? '—' : `${Number(wallet.drawdownPct).toFixed(2)}%`],
       ['High-water mark', money(wallet.hwm, wallet.wallet === 'perp' ? '$' : '₹')],
@@ -1432,7 +1795,7 @@ function renderSettings() {
 
   const breaches = $('breachRows');
   breaches.textContent = '';
-  for (const breach of risk.unresolved || []) {
+  for (const breach of settingsState.breaches || []) {
     const li = document.createElement('li');
     const time = document.createElement('span');
     time.className = 'a-time';
@@ -1440,15 +1803,32 @@ function renderSettings() {
     const text = document.createElement('span');
     text.className = 'a-action';
     text.textContent = `${breach.wallet} · ${breach.kind} · ${Number(breach.value).toFixed(2)} (limit ${breach.limit_value})`;
+    if (breach.details) text.title = JSON.stringify(breach.details);
     const actor = document.createElement('span');
     actor.className = 'a-actor';
-    actor.textContent = 'unresolved';
+    actor.textContent = breach.resolved_at
+      ? `resolved ${istDateTime.format(new Date(breach.resolved_at))} by ${breach.resolved_by || '—'}`
+      : 'unresolved';
     li.append(time, text, actor);
     breaches.appendChild(li);
   }
-  if (!(risk.unresolved || []).length) {
+  for (const reset of settingsState.resets || []) {
     const li = document.createElement('li');
-    li.textContent = 'No unresolved breaches.';
+    const time = document.createElement('span');
+    time.className = 'a-time';
+    time.textContent = istDateTime.format(new Date(reset.ts));
+    const text = document.createElement('span');
+    text.className = 'a-action';
+    text.textContent = `${reset.wallet} · risk reset · ${reset.reason || ''}`;
+    const actor = document.createElement('span');
+    actor.className = 'a-actor';
+    actor.textContent = reset.actor || 'user';
+    li.append(time, text, actor);
+    breaches.appendChild(li);
+  }
+  if (!(settingsState.breaches || []).length && !(settingsState.resets || []).length) {
+    const li = document.createElement('li');
+    li.textContent = 'No breaches or resets recorded.';
     breaches.appendChild(li);
   }
 }
@@ -1559,6 +1939,19 @@ function renderNotificationList() {
       body.className = 'n-body';
       body.textContent = notification.body;
       li.appendChild(body);
+    }
+    const delivered = notification.delivered || {};
+    const channels = [
+      `in-app ${delivered.inApp ? '✓' : '·'}`,
+      delivered.macos ? `macOS ${delivered.macos.ok ? '✓' : `✕ ${delivered.macos.error || ''}`}` : null,
+      delivered.webhook ? `webhook ${delivered.webhook.ok ? '✓' : `✕ ${delivered.webhook.error || delivered.webhook.status || ''}`}` : null,
+    ].filter(Boolean);
+    const delivery = document.createElement('div');
+    delivery.className = 'n-meta';
+    delivery.textContent = channels.join(' · ');
+    li.appendChild(delivery);
+    if (notification.data && Object.keys(notification.data).length) {
+      li.title = JSON.stringify(notification.data);
     }
     list.appendChild(li);
   }
@@ -1752,16 +2145,27 @@ async function openTradeDetails(positionId) {
     const entries = [
       ['Type', position.market_type],
       ['Strategy', position.strategy_id || 'manual'],
+      ['Signal id', position.signal_id ?? '—'],
+      ['Regime', position.regime || '—'],
+      ['Side', position.side],
       ['Qty', fixed(position.qty, 6)],
       ['Entry', fixed(position.entry_price)],
       ['Exit', position.exit_price === null ? '—' : fixed(position.exit_price)],
+      ['Leverage', position.leverage === null ? '—' : `${fixed(position.leverage, 2)}×`],
       ['Invested', money(position.margin, position.market_type === 'spot' ? '₹' : '$')],
       ['Notional', money(position.notional, position.market_type === 'spot' ? '₹' : '$')],
+      ['Gross P&L', position.gross_pnl === null ? '—' : money(position.gross_pnl, position.market_type === 'spot' ? '₹' : '$')],
       ['Fees', money((position.fees_entry || 0) + (position.fees_exit || 0), '$')],
+      ['Funding', money(position.funding_paid, '$')],
+      ['Spread / slippage', `${money(position.spread_cost, '$')} / ${money(position.slippage_cost, '$')}`],
+      ['TDS estimate', money(position.tds_estimate, '₹')],
       ['Net P&L', position.net_pnl === null ? '—' : money(position.net_pnl, position.market_type === 'spot' ? '₹' : '$')],
       ['Duration', position.closed_at ? duration(Math.round((position.closed_at - position.opened_at) / 1000)) : duration(Math.round((Date.now() - position.opened_at) / 1000))],
+      ['Time stop', position.time_stop_hours === null ? '—' : `${fixed(position.time_stop_hours, 1)} h`],
+      ['Break session', position.break_session_id || '—'],
       ['Exit reason', position.exit_reason || '—'],
       ['MFE / MAE', `${fixed(position.mfe_pct, 2)}% / ${fixed(position.mae_pct, 2)}%`],
+      ['Updated', position.updated_at ? istDateTime.format(new Date(position.updated_at)) : '—'],
     ];
     for (const [label, value] of entries) {
       const item = document.createElement('div');
@@ -1780,12 +2184,14 @@ async function openTradeDetails(positionId) {
     if (data.orders.length) {
       const table = document.createElement('table');
       table.innerHTML =
-        '<thead><tr><th>Time</th><th>Side</th><th>Qty</th><th>Price</th><th>Fee</th><th>State</th><th>Reason</th></tr></thead>';
+        '<thead><tr><th>Time</th><th>Client ID</th><th>Type</th><th>Side</th><th>Qty</th><th>Price</th><th>Fee</th><th>State</th><th>Reason</th></tr></thead>';
       const tbody = document.createElement('tbody');
       for (const order of data.orders) {
         const tr = document.createElement('tr');
         for (const value of [
           istDateTime.format(new Date(order.ts)),
+          order.client_order_id,
+          order.order_type,
           order.side,
           fixed(order.filled_qty, 4),
           fixed(order.avg_fill_price),
@@ -1795,6 +2201,7 @@ async function openTradeDetails(positionId) {
         ]) {
           const td = document.createElement('td');
           td.textContent = value;
+          if (order.intent_json) td.title = order.intent_json;
           tr.appendChild(td);
         }
         tbody.appendChild(tr);
@@ -1808,6 +2215,37 @@ async function openTradeDetails(positionId) {
       body.appendChild(hint);
     }
 
+    const fills = (data.orders || []).flatMap((order) =>
+      (order.fills || []).map((fill) => ({ ...fill, side: order.side, clientOrderId: order.client_order_id })),
+    );
+    if (fills.length) {
+      const fillsTitle = document.createElement('h3');
+      fillsTitle.textContent = 'Fills';
+      body.appendChild(fillsTitle);
+      const fillsTable = document.createElement('table');
+      fillsTable.innerHTML =
+        '<thead><tr><th>Time</th><th>Order</th><th>Side</th><th>Qty</th><th>Price</th><th>Fee</th></tr></thead>';
+      const fillsBody = document.createElement('tbody');
+      for (const fill of fills) {
+        const tr = document.createElement('tr');
+        for (const value of [
+          istDateTime.format(new Date(fill.ts)),
+          fill.clientOrderId,
+          fill.side,
+          fixed(fill.qty, 6),
+          fixed(fill.price),
+          fixed(fill.fee, 4),
+        ]) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.appendChild(td);
+        }
+        fillsBody.appendChild(tr);
+      }
+      fillsTable.appendChild(fillsBody);
+      body.appendChild(fillsTable);
+    }
+
     if (data.signal) {
       const signalTitle = document.createElement('h3');
       signalTitle.textContent = 'Signal features';
@@ -1815,7 +2253,14 @@ async function openTradeDetails(positionId) {
       const pre = document.createElement('pre');
       pre.className = 'response';
       pre.textContent = JSON.stringify(
-        { side: data.signal.side, regime: data.signal.regime, features: data.signal.features },
+        {
+          side: data.signal.side,
+          version: data.signal.version,
+          eligible: Boolean(data.signal.eligible),
+          regime: data.signal.regime,
+          reasons: data.signal.reasons,
+          features: data.signal.features,
+        },
         null,
         2,
       );
@@ -2415,7 +2860,7 @@ function wire() {
     const status = ui.data;
     if (!status) return;
     if (status.power.safeMode) {
-      toast('SAFE MODE blocks Power ON. Review the risk-limit hash first.', 'error');
+      toast('SAFE MODE blocks Engine ON. Review the risk-limit hash first.', 'error');
       return;
     }
     setPower(status.power.power === 'on' ? 'off' : 'on');
