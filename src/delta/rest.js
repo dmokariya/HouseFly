@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { request } from 'undici';
 import { createProxyDispatcher } from './proxy.js';
+import { weightFor } from './endpoints.js';
 
 export const DELTA_INDIA_BASE = 'https://api.india.delta.exchange';
 
@@ -42,6 +43,8 @@ export function createDeltaClient({
   timeoutMs = 15_000,
   logger = null,
   maxRetries = 2,
+  clock = null,
+  limiter = null,
 } = {}) {
   const dispatcher = createProxyDispatcher(proxyUrl);
   let lastSkewMs = null;
@@ -63,6 +66,7 @@ export function createDeltaClient({
 
     if (auth) {
       if (!apiKey || !apiSecret) throw new DeltaApiError('credentials_missing', 0, null);
+      clock?.assertFresh();
       headers['api-key'] = apiKey;
       headers.timestamp = timestamp;
       headers.signature = signPayload({
@@ -75,6 +79,9 @@ export function createDeltaClient({
       });
     }
 
+    const weight = weightFor(method, path);
+    if (limiter) await limiter.acquire(weight);
+
     const url = `${baseUrl}${path}${queryString}`;
     const started = Date.now();
     const res = await request(url, {
@@ -85,14 +92,20 @@ export function createDeltaClient({
       headersTimeout: timeoutMs,
       bodyTimeout: timeoutMs,
     });
-    const text = await res.body.text();
-    lastRequestAt = Date.now();
-
+    // Capture the clock immediately after headers arrive: reading the body can take
+    // seconds through the proxy and would otherwise look like server clock drift.
+    const headersAt = Date.now();
     const dateHeader = res.headers.date;
     if (dateHeader) {
       const serverMs = Date.parse(dateHeader);
-      if (Number.isFinite(serverMs)) lastSkewMs = serverMs - Date.now();
+      if (Number.isFinite(serverMs)) lastSkewMs = serverMs + 500 - headersAt;
+      clock?.observe(dateHeader, headersAt);
     }
+    if (res.statusCode === 429 && limiter) {
+      limiter.penalize(res.headers['x-ratelimit-reset']);
+    }
+    const text = await res.body.text();
+    lastRequestAt = Date.now();
 
     let json = null;
     if (text) {
@@ -153,5 +166,7 @@ export function createDeltaClient({
     delete: (path, options) => call('DELETE', path, { ...options, auth: true }),
     getClockSkewMs: () => lastSkewMs,
     getLastRequestAt: () => lastRequestAt,
+    getClock: () => clock,
+    getLimiter: () => limiter,
   };
 }

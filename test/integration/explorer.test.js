@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../../src/server.js';
+import { makeTempRoot, removeTempRoot } from '../helpers/temp-root.js';
+
+async function bootFrom(root) {
+  const app = createApp({
+    rootDir: root,
+    env: { NODE_ENV: 'test', HOUSEFLY_DISABLE_NETWORK: '1' },
+  });
+  const address = await app.listen(0, '127.0.0.1');
+  return { app, base: `http://127.0.0.1:${address.port}` };
+}
+
+async function json(base, path, init) {
+  const res = await fetch(`${base}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+  });
+  return { res, body: await res.json().catch(() => ({})) };
+}
+
+test('explorer lists all operations and refuses unsafe calls', async (t) => {
+  const root = makeTempRoot();
+  const { app, base } = await bootFrom(root);
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+
+  const list = await json(base, '/api/explorer');
+  assert.equal(list.res.status, 200);
+  assert.equal(list.body.meta.count, 50);
+  assert.equal(list.body.endpoints.length, 50);
+  assert.ok(list.body.endpoints.every((endpoint) => endpoint.path.startsWith('/v2')));
+  assert.ok(list.body.endpoints.some((endpoint) => endpoint.method === 'POST' && endpoint.path === '/v2/orders'));
+
+  const mutation = await json(base, '/api/explorer/fetch', {
+    method: 'POST',
+    body: JSON.stringify({ method: 'POST', path: '/v2/orders' }),
+  });
+  assert.equal(mutation.res.status, 400);
+  assert.equal(mutation.body.error, 'mutation_not_allowed');
+
+  const unknown = await json(base, '/api/explorer/fetch', {
+    method: 'POST',
+    body: JSON.stringify({ method: 'GET', path: '/v2/not-real' }),
+  });
+  assert.equal(unknown.res.status, 404);
+  assert.equal(unknown.body.error, 'unknown_endpoint');
+
+  const badQuery = await json(base, '/api/explorer/fetch', {
+    method: 'POST',
+    body: JSON.stringify({ method: 'GET', path: '/v2/products', query: { made_up: '1' } }),
+  });
+  assert.equal(badQuery.res.status, 400);
+  assert.equal(badQuery.body.error, 'unknown_query_param');
+
+  const offline = await json(base, '/api/explorer/fetch', {
+    method: 'POST',
+    body: JSON.stringify({ method: 'GET', path: '/v2/products' }),
+  });
+  assert.equal(offline.res.status, 503);
+  assert.equal(offline.body.error, 'network_disabled');
+});
+
+test('status exposes connection state without network in tests', async (t) => {
+  const root = makeTempRoot();
+  const { app, base } = await bootFrom(root);
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+  const { body } = await json(base, '/api/status');
+  assert.equal(body.status.connections.networkDisabled, true);
+  assert.equal(body.status.connections.publicSocket.state, 'stopped');
+  assert.equal(body.status.connections.privateSocket.state, 'stopped');
+  assert.ok(body.status.connections.rate);
+});

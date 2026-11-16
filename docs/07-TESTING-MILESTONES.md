@@ -165,10 +165,16 @@ verified with a tampered risk file.
 
 - Signed REST client, rate limiter, retries, error mapping, clock skew, public WS, endpoint
   inventory, Explorer GET display, region/proxy/egress checks.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+signed and public REST verified through trueIP; public WS `ticker` and private WS
+`orders/positions/user_trades/margins` open; clock ≈ 0–1.4 s; rate ledger seeded from Delta
+quota; egress pinned and matched; Explorer lists all 50 operations and executes GETs only.
+40 automated tests pass.
+
 - Tests: signature vector, 429/500/timeout, WS reconnect, all 50 operations listed, GET
-  responses real, mutations non-executable, **permission probe** (invalid-order probe
-  distinguishes `unauthorized_api_access` from a validation error and never creates an
-  order), proxy REST/WS egress.
+  responses real, mutations non-executable, **permission probe**, proxy REST/WS egress.
 - Exit: public data and API Explorer verified against live Delta; no key leakage.
 
 ### M3 — Market data, perps + spot universe, regimes
@@ -329,14 +335,14 @@ verification) at each milestone; M1 is reflected below.
 | F05 | Paper/Live toggle + live arming | execution | header/Settings | Planned | Read-only key safe |
 | F06 | Take Break + dispositions | engine/break | modal | Planned | |
 | F07 | Emergency stop | risk/kill-switch | header | Planned | |
-| F08 | Delta REST signed client | delta/rest | — | Planned | |
-| F09 | Rate limiter/429/retry/circuit | delta/rest | health | Planned | |
-| F10 | Clock skew check | delta/clock | health | Planned | |
-| F11 | Public WS + reconnect | delta/ws-public | health | Planned | |
-| F12 | Private WS + fallback | delta/ws-private | health | Planned | |
-| F13 | Full 50-operation API inventory | delta/endpoints | Explorer | Planned | |
-| F14 | API Explorer GET fetch/display | api/explorer | Explorer | Planned | |
-| F15 | Mutating endpoint display-only | api/explorer | Explorer | Planned | Safety rule |
+| F08 | Delta REST signed client | delta/rest | — | Verified | M2 openssl vector |
+| F09 | Rate limiter/429/retry/circuit | delta/rest | health | Verified | M2 quota seed + reserve |
+| F10 | Clock skew check | delta/clock | health | Verified | M2 best-of-5 |
+| F11 | Public WS + reconnect | delta/ws-public | health | Verified | M2 ticker stream |
+| F12 | Private WS + fallback | delta/ws-private | health | Verified | M2 key-auth + 4 channels |
+| F13 | Full 50-operation API inventory | delta/endpoints | Explorer | Verified | M2 swagger generated |
+| F14 | API Explorer GET fetch/display | api/explorer | Explorer | Verified | M2 live signed GET |
+| F15 | Mutating endpoint display-only | api/explorer | Explorer | Verified | M2 server refuses non-GET |
 | F16 | Products/tickers/candles sync | market | Market | Planned | |
 | F17 | Dynamic universe | market/universe | Market | Planned | crypto only |
 | F18 | Indicators | market/indicators | — | Planned | |
@@ -384,7 +390,7 @@ verification) at each milestone; M1 is reflected below.
 | F60 | No placeholder/mock production audit | all | — | Planned | |
 | F61 | Spot trading (long-only, INR) | execution/market | Market/Trades | Planned | 4 pairs |
 | F62 | Multi-asset paper wallet | execution/paper | Wallet | Planned | USD/INR/coins |
-| F63 | trueIP HTTP proxy for REST/WS | delta/proxy | Health/Settings | Planned | secret only in .env |
+| F63 | trueIP HTTP proxy for REST/WS | delta/proxy | Health/Settings | Verified | M2 WS upgrade + egress match |
 | F64 | FUNDING/MARK/OI history | market/candles | Market/Reports | Planned | official MCP-documented |
 | F65 | Spot TDS warning (not modelled) | web/reports | Wallet/Diagnostics | Planned | user decision |
 | F66 | Aggressive risk profile + no auto-flatten | risk | Settings/Overview | Planned | approved, conflict recorded |

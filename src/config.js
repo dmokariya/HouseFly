@@ -91,6 +91,17 @@ function validateRiskLimits(limits) {
   return limits;
 }
 
+export function readDeltaCredentials({ rootDir = DEFAULT_ROOT, env = process.env } = {}) {
+  const effective = { ...readEnvFile(path.join(rootDir, '.env')), ...env };
+  return {
+    apiKey: effective.DELTA_API_KEY || '',
+    apiSecret: effective.DELTA_API_SECRET || '',
+    proxyUrl: effective.DELTA_PROXY_URL || '',
+    expectedEgressIp: effective.DELTA_EXPECTED_EGRESS_IP || '',
+    liveFlag: effective.DELTA_LIVE_TRADING_ENABLED === 'true',
+  };
+}
+
 /**
  * Loads configuration from a root directory. Accepts an env override so tests can build
  * an isolated root without mutating the real config, data directory or process.env.
@@ -158,6 +169,9 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
     },
     envSummary,
     logLevel: effectiveEnv.HOUSEFLY_LOG_LEVEL || 'info',
+    runtime: {
+      disableNetwork: effectiveEnv.HOUSEFLY_DISABLE_NETWORK === '1',
+    },
     paths: {
       configDir: path.join(rootDir, 'config'),
       dataDir,

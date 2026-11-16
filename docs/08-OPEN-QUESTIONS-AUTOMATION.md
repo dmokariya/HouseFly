@@ -75,8 +75,8 @@ is the single breach-behaviour flag (Q5).
 | Spot `size` field for fractional orders | Integer schema conflicts with `min_order_size=1e-06` | Verify with a tiny live spot order only after a trading key is provided; paper uses fractional simulation |
 | Funding candle units | Values look like percent per interval, not fractions; a wrong unit changes funding costs 100× and invalidates every friction multiple and Edge Score | **Hard blocker at M3:** (a) `FUNDING:` candle vs ticker `funding_rate` at the same timestamp, (b) reconcile with `annualized_funding` × intervals/year, (c) confirm against `realized_funding` once a position exists. Until verified, funding-dependent cells stay unscored |
 | Ticker `oi_value` sanity | Live probe showed `oi == oi_value` for BTCUSD, which looks wrong (`oi_value` should be USD notional) | Cross-check `oi × mark_price ≈ oi_value` at M3; if it fails, use `oi` only and label `oi_value` unreliable in the universe score and Market tab |
-| WebSocket channel names | Docs use both `ticker`/`v2/ticker` and `candlestick_1m`/`candlesticks` | First connection logs accepted/rejected names; support both documented forms |
-| Proxy WebSocket support | `ws` needs an agent for HTTP CONNECT | Test the proxy at M2; fall back to REST polling if WS through the proxy fails, and alert |
+| WebSocket channel names | Docs use both `ticker`/`v2/ticker` and `candlestick_1m`/`candlesticks` | **Resolved 2026-11-16:** the public endpoint accepts `ticker`; `v2/ticker` returns "subscription forbidden on this invalid channel". Private `orders`, `positions`, `user_trades`, `margins` accepted. Channel names are logged from the subscription response |
+| Proxy WebSocket support | `ws` needs an agent for HTTP CONNECT | **Resolved:** `https-proxy-agent` upgrade through trueIP works for both sockets |
 | TDS live deduction | Not modelled in paper | Live spot P&L will be lower; show warning and a TDS sensitivity line in diagnostics |
 
 ### 1.3 Approved setup

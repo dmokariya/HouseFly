@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig } from './config.js';
+import { loadConfig, readDeltaCredentials } from './config.js';
 import { createLogger } from './logger.js';
 import { openDatabase, databaseIntegrity } from './db/index.js';
 import { migrate } from './db/migrate.js';
@@ -12,6 +12,7 @@ import { createPositionsRepository } from './db/repositories/positions.js';
 import { createScheduler } from './engine/scheduler.js';
 import { createPowerEngine } from './engine/power.js';
 import { createHealthMonitor } from './engine/health.js';
+import { createDeltaConnections } from './engine/connections.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -75,6 +76,11 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
 
   const safeMode = !config.riskStatus.ok || !integrityOk;
   const scheduler = createScheduler({ logger });
+  const connections = createDeltaConnections({
+    config,
+    credentials: readDeltaCredentials({ rootDir, env }),
+    logger,
+  });
   const power = createPowerEngine({
     appState: repos.appState,
     audit: repos.audit,
@@ -82,12 +88,15 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     scheduler,
     logger,
     safeMode,
+    onPowerOn: () => connections.start(),
+    onPowerOff: () => connections.stop(),
   });
   const healthMonitor = createHealthMonitor({
     db,
     config,
     repos,
     getState: () => power.snapshot(),
+    getConnections: () => connections.snapshot(),
     logger,
   });
 
@@ -99,6 +108,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     const changes = db.prepare('DELETE FROM events WHERE ts < ?').run(cutoff).changes;
     return { prunedEvents: changes };
   });
+  scheduler.register('egress', 60_000, () => connections.checkEgress());
 
   power.boot();
 
@@ -120,6 +130,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     scheduler,
     power,
     healthMonitor,
+    connections,
     safeMode,
     integrityOk,
     migrationResult,

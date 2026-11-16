@@ -29,8 +29,13 @@
 
     <div id="banner" class="banner hidden" role="alert"></div>
 
+    <nav class="tabs" aria-label="Sections">
+      <button class="tab is-active" type="button" data-view="overview">Overview</button>
+      <button class="tab" type="button" data-view="explorer">API Explorer</button>
+    </nav>
+
     <main class="layout">
-      <section class="grid" aria-label="System overview">
+      <section id="view-overview" class="view grid" aria-label="System overview">
         <article class="card">
           <h2>Power &amp; engine</h2>
           <dl>
@@ -69,16 +74,20 @@
         </article>
 
         <article class="card">
-          <h2>Connection <span class="tag">M2</span></h2>
+          <h2>Connection <span class="tag" id="connTag">M2</span></h2>
           <dl>
             <div><dt>API key</dt><dd id="envKey">—</dd></div>
             <div><dt>trueIP proxy</dt><dd id="envProxy">—</dd></div>
+            <div><dt>Public socket</dt><dd id="wsPublic">—</dd></div>
+            <div><dt>Private socket</dt><dd id="wsPrivate">—</dd></div>
+            <div><dt>Clock skew</dt><dd id="clockSkew">—</dd></div>
+            <div><dt>Rate budget</dt><dd id="rateBudget">—</dd></div>
             <div><dt>Live trading flag</dt><dd id="envLive">—</dd></div>
-            <div><dt>Expected egress IP</dt><dd id="envIp">—</dd></div>
+            <div><dt>Expected egress IP</dt><dd id="envIp" class="mono small">—</dd></div>
             <div><dt>Server</dt><dd id="srvBind" class="mono small">—</dd></div>
             <div><dt>Node</dt><dd id="srvNode" class="mono small">—</dd></div>
           </dl>
-          <p class="hint">Delta REST/WebSocket connectivity is implemented in phase M2. No secret values are ever sent to this page.</p>
+          <p class="hint">Sockets start with Power ON and stop with Power OFF. REST and WebSocket traffic both use the trueIP proxy.</p>
         </article>
 
         <article class="card wide">
@@ -91,12 +100,33 @@
           <ol id="audit" class="audit"></ol>
         </article>
       </section>
+
+      <section id="view-explorer" class="view hidden" aria-label="API Explorer">
+        <div class="explorer">
+          <aside class="explorer-list" aria-label="Endpoint inventory">
+            <div class="explorer-tools">
+              <input id="apiSearch" type="search" placeholder="Filter endpoints…" autocomplete="off" />
+              <span id="apiCount" class="hint"></span>
+            </div>
+            <ul id="apiList" class="api-list"></ul>
+          </aside>
+          <div id="apiDetail" class="explorer-detail">
+            <p class="hint">
+              Select an endpoint. GET requests can be fetched and displayed; mutating endpoints
+              are display-only and cannot be executed here.
+            </p>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="statusbar" aria-label="Status bar">
       <span id="sbApi">API ●</span>
       <span id="sbDb">DB —</span>
       <span id="sbEngine">Engine —</span>
+      <span id="sbWs">WS —</span>
+      <span id="sbClock">Clock —</span>
+      <span id="sbQuota">Quota —</span>
       <span id="sbMode">Mode PAPER</span>
       <span id="sbRisk">Risk —</span>
       <span id="sbHealth">Health —</span>

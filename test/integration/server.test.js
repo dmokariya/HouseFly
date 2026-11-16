@@ -5,7 +5,10 @@ import { createApp } from '../../src/server.js';
 import { makeTempRoot, removeTempRoot } from '../helpers/temp-root.js';
 
 async function bootFrom(root) {
-  const app = createApp({ rootDir: root, env: { NODE_ENV: 'test' } });
+  const app = createApp({
+    rootDir: root,
+    env: { NODE_ENV: 'test', HOUSEFLY_DISABLE_NETWORK: '1' },
+  });
   const address = await app.listen(0, '127.0.0.1');
   return { app, base: `http://127.0.0.1:${address.port}`, port: address.port };
 }

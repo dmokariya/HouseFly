@@ -73,6 +73,7 @@ export function createApp({ rootDir, env } = {}) {
     if (closed) return;
     closed = true;
     context.scheduler.stop();
+    context.connections.stop();
     await new Promise((resolve) => {
       server.close(resolve);
       server.closeIdleConnections?.();

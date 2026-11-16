@@ -86,10 +86,27 @@ and the arming step.
 - `src/delta/proxy.js` — undici `ProxyAgent` for all Delta traffic.
 - `src/delta/rest.js` — purpose-built signed client: HMAC-SHA256 over
   `method + timestamp + path + query + body`, exact-body signing, GET-only retries,
-  clock-skew capture, mapped `DeltaApiError`.
+  clock-skew capture, mapped `DeltaApiError`, per-endpoint weights.
 - `scripts/verify-delta.js` — read-only connectivity probe; never prints secrets.
 - Unit test with an independent openssl vector for the signature concatenation order.
 
-Full M2 remains: public/private WebSocket, rate-limit accounting, clock-skew enforcement,
-and the 50-operation API Explorer.
+### M2 completion (same day)
+
+| Area | Verified behaviour |
+|------|--------------------|
+| Public WebSocket | Connects through trueIP; `ticker` channel accepted; `v2/ticker` is rejected on the public endpoint ("subscription forbidden on this invalid channel"). Compact ticker payloads parsed (`d[].s`, `m`, `ohlc`). |
+| Private WebSocket | `key-auth` succeeds with the read-only key; `orders`, `positions`, `user_trades`, `margins` all accepted; position/order snapshots arrive. |
+| Heartbeat | `enable_heartbeat` sent on open; server heartbeat every 30 s; watchdog reconnects after 40 s of silence. |
+| Reconnect | Bounded exponential backoff (1–30 s), no tight loop. |
+| Clock | Date headers can be stale on cached responses, so the guard keeps the sample closest to zero over the last five and only blocks after three samples. Live skew ≈ 0–1.4 s. |
+| Rate limit | Local ledger seeded from `GET /v2/rate_limits/quota`; weights per endpoint; 429 penalty from `X-RATE-LIMIT-RESET`; reserve for emergency actions. |
+| Egress | Every 60 s through the proxy; live IP matches the pinned `DELTA_EXPECTED_EGRESS_IP`. |
+| API Explorer | All 50 operations listed; GETs fetch/display through the proxy (signed when required); mutations have no execute path; unknown query params rejected. |
+
+**M2 exit tests:** 40/40 automated tests pass; live signed wallet fetch through Explorer
+returns 200 with the read-only key; public and private sockets report `open`; clock and
+egress checks pass.
+
+Remaining for later milestones: ticker/candle persistence and the Market tab (M3),
+strategies (M4), trading (M6+).
 

@@ -7,7 +7,7 @@ import { emitEvent } from '../events.js';
  * counts, scheduler state, power state, risk-hash status. Stored in SQLite so the
  * dashboard shows history rather than invented values.
  */
-export function createHealthMonitor({ db, config, repos, getState, logger }) {
+export function createHealthMonitor({ db, config, repos, getState, getConnections = null, logger }) {
   const startedAt = Date.now();
 
   function sample(reason = 'scheduled') {
@@ -32,6 +32,7 @@ export function createHealthMonitor({ db, config, repos, getState, logger }) {
       safeMode: state.safeMode,
       schedulerRunning: state.scheduler?.running ?? false,
       riskHashOk: config.riskStatus.ok,
+      connections: getConnections ? getConnections() : null,
     };
     const ts = Date.now();
     repos.health.insert(ts, payload);

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { ENDPOINTS_META, findEndpoint, listEndpoints } from '../delta/endpoints.js';
 
 function sendJson(res, status, body) {
   const payload = JSON.stringify(body);
@@ -88,6 +89,7 @@ export function createApiRouter(context) {
         lastHealthAt: latestHealth?.ts ?? null,
       },
       env: config.envSummary,
+      connections: context.connections?.snapshot?.() ?? null,
       refresh: { lastRefreshAt },
       logFile: logger.file() ?? null,
     };
@@ -110,6 +112,74 @@ export function createApiRouter(context) {
           ok: true,
           samples: repos.health.list(Number.isFinite(limit) ? limit : 120),
         });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/explorer') {
+        return sendJson(res, 200, {
+          ok: true,
+          meta: ENDPOINTS_META,
+          endpoints: listEndpoints(),
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/explorer/fetch') {
+        const body = await readJsonBody(req);
+        const method = String(body.method || 'GET').toUpperCase();
+        if (method !== 'GET') {
+          return sendJson(res, 400, {
+            ok: false,
+            error: 'mutation_not_allowed',
+            message: 'Explorer can only execute GET requests. Mutating endpoints are display-only.',
+          });
+        }
+        const found = findEndpoint('GET', body.path);
+        if (!found) {
+          return sendJson(res, 404, { ok: false, error: 'unknown_endpoint' });
+        }
+        const allowedQuery = new Set(
+          found.endpoint.params.filter((p) => p.in === 'query').map((p) => p.name),
+        );
+        const query = {};
+        for (const [key, value] of Object.entries(body.query || {})) {
+          if (!allowedQuery.has(key)) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: 'unknown_query_param',
+              message: `Query parameter "${key}" is not documented for this endpoint.`,
+            });
+          }
+          if (value !== undefined && value !== null && String(value) !== '') query[key] = String(value);
+        }
+        if (config.runtime?.disableNetwork) {
+          return sendJson(res, 503, { ok: false, error: 'network_disabled' });
+        }
+        try {
+          const result = await context.connections.client.get(body.path, {
+            query: Object.keys(query).length ? query : undefined,
+            auth: found.endpoint.auth,
+          });
+          const raw = result.raw || '';
+          const limit = 512 * 1024;
+          const truncated = raw.length > limit;
+          return sendJson(res, 200, {
+            ok: true,
+            endpoint: { method: 'GET', path: found.endpoint.path, auth: found.endpoint.auth },
+            status: result.status,
+            latencyMs: result.latencyMs,
+            truncated,
+            body: truncated ? null : result.data,
+            preview: truncated ? raw.slice(0, limit) : null,
+            responseBytes: raw.length,
+          });
+        } catch (err) {
+          return sendJson(res, 200, {
+            ok: false,
+            error: err.code || 'request_failed',
+            message: err.message,
+            status: err.status ?? null,
+            detail: err.body?.error ?? null,
+          });
+        }
       }
 
       if (req.method === 'POST' && url.pathname === '/api/power') {

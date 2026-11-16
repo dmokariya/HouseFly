@@ -7,6 +7,13 @@ const ui = {
   toastTimer: null,
 };
 
+const explorer = {
+  loaded: false,
+  meta: null,
+  endpoints: [],
+  selected: null,
+};
+
 const istClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
   hour: '2-digit',
@@ -80,6 +87,13 @@ function toast(message, kind = 'info') {
   ui.toastTimer = setTimeout(() => el.classList.add('hidden'), 5000);
 }
 
+function stateClass(state, good = 'open') {
+  if (state === good) return 'ok';
+  if (state === 'connecting' || state === 'reconnecting') return 'warn';
+  if (state === 'disabled' || state === 'stopped') return '';
+  return 'bad';
+}
+
 function renderBanner(status) {
   const banner = $('banner');
   if (status.risk.ok && !status.power.safeMode) {
@@ -115,8 +129,8 @@ function render(status) {
   setText(
     'powerHint',
     p.power === 'on'
-      ? 'Background tasks run while Power is ON. The dashboard keeps serving either way.'
-      : 'Power OFF: only the HTTP dashboard is running. No timers, no exchange connections, no strategy evaluation.',
+      ? 'Background tasks and both Delta sockets run while Power is ON.'
+      : 'Power OFF: only the HTTP dashboard is running. No timers, no sockets, no strategy evaluation.',
   );
 
   setText('riskProfile', String(status.risk.profile || '—').toUpperCase());
@@ -140,10 +154,31 @@ function render(status) {
   setText('dbHealth', String(status.data.healthRows));
   setText('dbAudit', String(status.data.auditRows));
 
+  const conn = status.connections || {};
+  const pub = conn.publicSocket || { state: 'unknown' };
+  const priv = conn.privateSocket || { state: 'unknown' };
+  const skew = conn.clock?.skewMs;
   setText('envKey', status.env.hasApiKey ? 'configured' : 'not configured', status.env.hasApiKey ? 'ok' : 'warn');
   setText('envProxy', status.env.hasProxy ? 'configured' : 'not configured', status.env.hasProxy ? 'ok' : 'warn');
+  setText('wsPublic', pub.state.toUpperCase(), stateClass(pub.state));
+  setText('wsPrivate', priv.state.toUpperCase(), stateClass(priv.state, 'open'));
+  setText(
+    'clockSkew',
+    skew === null || skew === undefined ? (conn.networkDisabled ? 'network disabled' : '—') : `${skew} ms`,
+    skew === null || skew === undefined ? '' : Math.abs(skew) <= 3000 ? 'ok' : 'bad',
+  );
+  setText(
+    'rateBudget',
+    conn.rate ? `${conn.rate.used} / ${conn.rate.limit}` : '—',
+    'small',
+  );
   setText('envLive', status.env.liveTradingFlag ? 'ENABLED' : 'disabled', status.env.liveTradingFlag ? 'bad' : 'ok');
-  setText('envIp', status.env.expectedEgressIp || 'not set');
+  const egress = conn.egress;
+  setText(
+    'envIp',
+    `${status.env.expectedEgressIp || 'not set'}${egress?.ip ? ` · observed ${egress.ip}` : ''}`,
+    `mono small${egress?.match === false ? ' bad' : ''}`,
+  );
   setText('srvBind', `${status.server.host}:${status.server.port}`);
   setText('srvNode', `Node ${status.server.node}`);
 
@@ -172,6 +207,29 @@ function render(status) {
       label: 'Scheduler follows Power state',
       state: status.power.scheduler.running === (status.power.power === 'on') ? 'pass' : 'fail',
       value: status.power.scheduler.running ? 'running' : 'stopped',
+    },
+    {
+      label: 'Sockets follow Power state',
+      state:
+        status.power.power === 'on'
+          ? ['open', 'connecting', 'reconnecting', 'disabled'].includes(pub.state)
+            ? 'pass'
+            : 'warn'
+          : ['stopped', 'closed', 'disabled', 'unknown'].includes(pub.state)
+            ? 'pass'
+            : 'warn',
+      value: pub.state,
+    },
+    {
+      label: 'Clock within 3 s of Delta',
+      state: skew === null || skew === undefined ? 'warn' : Math.abs(skew) <= 3000 ? 'pass' : 'fail',
+      value: skew === null || skew === undefined ? 'unmeasured' : `${skew} ms`,
+    },
+    {
+      label: 'Egress IP matches expected',
+      state:
+        egress?.match === true ? 'pass' : egress?.match === false ? 'fail' : egress?.ok ? 'warn' : 'warn',
+      value: egress?.ip || (egress?.error ?? 'unmeasured'),
     },
     {
       label: 'Live trading disabled',
@@ -210,11 +268,10 @@ function render(status) {
   setText('sbHealth', health);
   setText('sbApi', 'API ●', 'ok');
   setText('sbDb', `DB ${bytes(status.data.dbSizeBytes)}`, 'ok');
-  setText(
-    'sbEngine',
-    `Engine ${status.power.power === 'on' ? '●' : '○'}`,
-    status.power.power === 'on' ? 'ok' : '',
-  );
+  setText('sbEngine', `Engine ${status.power.power === 'on' ? '●' : '○'}`, status.power.power === 'on' ? 'ok' : '');
+  setText('sbWs', `WS pub ${pub.state}${priv.state && priv.state !== 'stopped' ? ` · priv ${priv.state}` : ''}`, stateClass(pub.state));
+  setText('sbClock', `Clock ${skew === null || skew === undefined ? '—' : `${skew}ms`}`, Math.abs(skew || 0) <= 3000 ? 'ok' : 'bad');
+  setText('sbQuota', `Quota ${conn.rate ? `${conn.rate.used}/${conn.rate.limit}` : '—'}`, '');
   setText('sbMode', `Mode ${status.app.mode.toUpperCase()}`);
   setText('sbRisk', `Risk ${status.risk.ok ? '●' : '✕'} ${String(status.risk.actualHash).slice(0, 8)}`, status.risk.ok ? 'ok' : 'bad');
   setText('sbVersion', `v${status.app.version}`);
@@ -256,7 +313,7 @@ async function loadAudit() {
       list.appendChild(li);
     }
   } catch {
-    /* audit is supplementary; status already reports failures */
+    /* supplementary */
   }
 }
 
@@ -267,7 +324,7 @@ async function setPower(action, acknowledgeProtectiveOrders = false) {
     const body = { action };
     if (acknowledgeProtectiveOrders) body.acknowledgeProtectiveOrders = true;
     await api('/api/power', { method: 'POST', body: JSON.stringify(body) });
-    toast(action === 'on' ? 'Power ON — background tasks started.' : 'Power OFF — background tasks stopped.');
+    toast(action === 'on' ? 'Power ON — background tasks and sockets started.' : 'Power OFF — background tasks and sockets stopped.');
   } catch (err) {
     if (err.code === 'POSITIONS_OPEN' && action === 'off') {
       openAckDialog();
@@ -290,6 +347,224 @@ function openAckDialog() {
   input.focus();
 }
 
+/* ---------- views ---------- */
+function switchView(name) {
+  const target = name === 'explorer' ? 'explorer' : 'overview';
+  for (const button of document.querySelectorAll('.tab')) {
+    button.classList.toggle('is-active', button.dataset.view === target);
+  }
+  $('view-overview').classList.toggle('hidden', target !== 'overview');
+  $('view-explorer').classList.toggle('hidden', target !== 'explorer');
+  if (target === 'explorer') ensureExplorer().catch((err) => toast(err.message, 'error'));
+  if (location.hash !== `#${target}`) history.replaceState(null, '', `#${target}`);
+}
+
+/* ---------- API Explorer ---------- */
+async function ensureExplorer() {
+  if (explorer.loaded) return;
+  const data = await api('/api/explorer');
+  explorer.meta = data.meta;
+  explorer.endpoints = data.endpoints;
+  explorer.loaded = true;
+  $('apiCount').textContent = `${data.meta.count} operations`;
+  renderApiList('');
+}
+
+function renderApiList(filter) {
+  const list = $('apiList');
+  list.textContent = '';
+  const needle = String(filter || '').trim().toLowerCase();
+  const rows = explorer.endpoints.filter((endpoint) => {
+    if (!needle) return true;
+    return (
+      endpoint.path.toLowerCase().includes(needle) ||
+      endpoint.method.toLowerCase().includes(needle) ||
+      endpoint.summary.toLowerCase().includes(needle) ||
+      endpoint.tag.toLowerCase().includes(needle)
+    );
+  });
+  for (const endpoint of rows) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `api-item${explorer.selected?.path === endpoint.path && explorer.selected?.method === endpoint.method ? ' is-selected' : ''}`;
+    const method = document.createElement('span');
+    method.className = `method method-${endpoint.method.toLowerCase()}`;
+    method.textContent = endpoint.method;
+    const text = document.createElement('span');
+    const path = document.createElement('span');
+    path.className = 'api-path';
+    path.textContent = endpoint.path;
+    const summary = document.createElement('span');
+    summary.className = 'api-summary';
+    summary.textContent = endpoint.summary;
+    text.append(path, summary);
+    button.append(method, text);
+    button.addEventListener('click', () => {
+      explorer.selected = endpoint;
+      renderApiList($('apiSearch').value);
+      renderEndpoint(endpoint);
+    });
+    li.appendChild(button);
+    list.appendChild(li);
+  }
+  if (!rows.length) {
+    const li = document.createElement('li');
+    li.className = 'hint';
+    li.textContent = 'No matching endpoint.';
+    list.appendChild(li);
+  }
+}
+
+function renderEndpoint(endpoint) {
+  const detail = $('apiDetail');
+  detail.textContent = '';
+
+  const head = document.createElement('div');
+  head.className = 'endpoint-head';
+  const method = document.createElement('span');
+  method.className = `method method-${endpoint.method.toLowerCase()}`;
+  method.textContent = endpoint.method;
+  const path = document.createElement('span');
+  path.className = 'endpoint-path';
+  path.textContent = endpoint.path;
+  head.append(method, path);
+  detail.appendChild(head);
+
+  const summary = document.createElement('p');
+  summary.className = 'endpoint-summary';
+  summary.textContent = endpoint.summary || '(no summary)';
+  detail.appendChild(summary);
+
+  const facts = document.createElement('div');
+  facts.className = 'endpoint-facts';
+  for (const [label, value] of [
+    ['Auth', endpoint.auth ? 'required (signature)' : 'public'],
+    ['Weight', String(endpoint.weight)],
+    ['Group', endpoint.tag],
+    ['Body', endpoint.bodySchema || '—'],
+  ]) {
+    const item = document.createElement('span');
+    item.className = 'fact';
+    const key = document.createElement('em');
+    key.textContent = label;
+    const val = document.createElement('strong');
+    val.textContent = value;
+    item.append(key, val);
+    facts.appendChild(item);
+  }
+  detail.appendChild(facts);
+
+  const form = document.createElement('div');
+  form.className = 'endpoint-form';
+
+  const pathLabel = document.createElement('label');
+  pathLabel.className = 'field';
+  const pathText = document.createElement('span');
+  pathText.textContent = 'Request path';
+  const pathInput = document.createElement('input');
+  pathInput.id = 'pathInput';
+  pathInput.type = 'text';
+  pathInput.value = endpoint.path;
+  pathInput.spellcheck = false;
+  pathLabel.append(pathText, pathInput);
+  form.appendChild(pathLabel);
+
+  const queryParams = endpoint.params.filter((param) => param.in === 'query');
+  if (queryParams.length) {
+    const grid = document.createElement('div');
+    grid.className = 'param-grid';
+    for (const param of queryParams) {
+      const label = document.createElement('label');
+      label.className = 'field';
+      const name = document.createElement('span');
+      name.textContent = `${param.name}${param.required ? ' *' : ''} (${param.type || 'string'})`;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.dataset.queryParam = param.name;
+      input.placeholder = param.required ? 'required' : 'optional';
+      input.spellcheck = false;
+      label.append(name, input);
+      grid.appendChild(label);
+    }
+    form.appendChild(grid);
+  }
+
+  const pathParams = endpoint.params.filter((param) => param.in === 'path');
+  if (pathParams.length) {
+    const note = document.createElement('p');
+    note.className = 'hint';
+    note.textContent = `Replace ${pathParams.map((p) => `{${p.name}}`).join(', ')} in the request path before fetching.`;
+    form.appendChild(note);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'endpoint-actions';
+  const fetchButton = document.createElement('button');
+  fetchButton.type = 'button';
+  fetchButton.className = 'btn';
+  fetchButton.id = 'apiFetch';
+  fetchButton.textContent = 'Fetch';
+  const mutating = endpoint.method !== 'GET';
+  if (mutating) {
+    fetchButton.disabled = true;
+    fetchButton.textContent = 'Display only';
+    const warning = document.createElement('span');
+    warning.className = 'hint';
+    warning.textContent = 'Mutating endpoints are never executed from Explorer.';
+    actions.append(fetchButton, warning);
+  } else {
+    actions.appendChild(fetchButton);
+  }
+  form.appendChild(actions);
+  detail.appendChild(form);
+
+  const response = document.createElement('div');
+  response.id = 'apiResponse';
+  response.className = 'response';
+  response.textContent = endpoint.auth
+    ? 'Signed GET. The request is proxied through trueIP and counted against the rate budget.'
+    : 'Public GET.';
+  detail.appendChild(response);
+
+  if (!mutating) {
+    fetchButton.addEventListener('click', () => fetchEndpoint(endpoint));
+  }
+}
+
+async function fetchEndpoint(endpoint) {
+  const button = $('apiFetch');
+  const response = $('apiResponse');
+  const requestPath = $('pathInput').value.trim();
+  const query = {};
+  for (const input of document.querySelectorAll('[data-query-param]')) {
+    const value = input.value.trim();
+    if (value) query[input.dataset.queryParam] = value;
+  }
+  button.disabled = true;
+  response.textContent = 'Fetching…';
+  try {
+    const result = await api('/api/explorer/fetch', {
+      method: 'POST',
+      body: JSON.stringify({ method: endpoint.method, path: requestPath, query }),
+    });
+    if (!result.ok) {
+      response.textContent = `Error ${result.status ?? ''} ${result.error}\n${result.message || ''}\n${result.detail ? JSON.stringify(result.detail, null, 2) : ''}`;
+      return;
+    }
+    const header = `${result.status} · ${result.latencyMs} ms · ${bytes(result.responseBytes)}${result.truncated ? ' · truncated' : ''}\n\n`;
+    const bodyText = result.truncated
+      ? result.preview
+      : JSON.stringify(result.body, null, 2);
+    response.textContent = header + bodyText;
+  } catch (err) {
+    response.textContent = `Request failed: ${err.message}`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* ---------- wiring ---------- */
 function wire() {
   $('powerBtn').addEventListener('click', () => {
     const status = ui.data;
@@ -325,6 +600,16 @@ function wire() {
     }
   });
 
+  $('apiSearch').addEventListener('input', (event) => renderApiList(event.target.value));
+
+  for (const button of document.querySelectorAll('.tab')) {
+    button.addEventListener('click', () => switchView(button.dataset.view));
+  }
+
+  window.addEventListener('hashchange', () => {
+    switchView(location.hash.replace('#', ''));
+  });
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearInterval(ui.timer);
@@ -343,5 +628,6 @@ function tickClock() {
 tickClock();
 setInterval(tickClock, 1000);
 wire();
+switchView(location.hash.replace('#', '') || 'overview');
 load();
 ui.timer = setInterval(() => load({ quiet: true }), ui.refreshMs);

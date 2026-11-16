@@ -1,0 +1,1233 @@
+{
+  "source": "https://docs.delta.exchange/api/swagger_v2.json",
+  "baseUrl": "https://api.india.delta.exchange",
+  "generatedAt": "2026-11-16",
+  "count": 50,
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/v2/assets",
+      "template": "/v2/assets",
+      "summary": "Get list of all assets",
+      "tag": "Assets",
+      "operationId": "getAssets",
+      "auth": false,
+      "weight": 1,
+      "params": [],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/fills",
+      "template": "/v2/fills",
+      "summary": "GET user fills by filters",
+      "tag": "TradeHistory",
+      "operationId": "getUserfills",
+      "auth": true,
+      "weight": 10,
+      "params": [
+        {
+          "name": "product_ids",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "contract_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "start_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "end_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "after",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "before",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/fills/history/download/csv",
+      "template": "/v2/fills/history/download/csv",
+      "summary": "Download Fills history",
+      "tag": "TradeHistory",
+      "operationId": "downloadFillsHistory",
+      "auth": true,
+      "weight": 10,
+      "params": [
+        {
+          "name": "product_ids",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "contract_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "start_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "end_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/heartbeat",
+      "template": "/v2/heartbeat",
+      "summary": "Get Heartbeats",
+      "tag": "Heartbeat Management",
+      "operationId": "getHeartbeats",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "user_id",
+          "in": "query",
+          "required": true,
+          "type": null
+        },
+        {
+          "name": "heartbeat_id",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/heartbeat",
+      "template": "/v2/heartbeat",
+      "summary": "Send Heartbeat Acknowledgment",
+      "tag": "Heartbeat Management",
+      "operationId": "sendHeartbeat",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "heartbeat acknowledgment details",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/heartbeat/create",
+      "template": "/v2/heartbeat/create",
+      "summary": "Create Heartbeat",
+      "tag": "Heartbeat Management",
+      "operationId": "createHeartbeat",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "heartbeat creation details",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/history/candles",
+      "template": "/v2/history/candles",
+      "summary": "GET historical ohlc candles",
+      "tag": "Historical OHLC Candles/Sparklines",
+      "operationId": "getCandles",
+      "auth": false,
+      "weight": 3,
+      "params": [
+        {
+          "name": "resolution",
+          "in": "query",
+          "required": true,
+          "type": null
+        },
+        {
+          "name": "symbol",
+          "in": "query",
+          "required": true,
+          "type": null
+        },
+        {
+          "name": "start",
+          "in": "query",
+          "required": true,
+          "type": null
+        },
+        {
+          "name": "end",
+          "in": "query",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/history/sparklines",
+      "template": "/v2/history/sparklines",
+      "summary": "GET product history sparklines",
+      "tag": "Historical OHLC Candles/Sparklines",
+      "operationId": "getSparklines",
+      "auth": false,
+      "weight": 1,
+      "params": [
+        {
+          "name": "symbols",
+          "in": "query",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/indices",
+      "template": "/v2/indices",
+      "summary": "Get indices",
+      "tag": "Indices",
+      "operationId": "getIndices",
+      "auth": false,
+      "weight": 1,
+      "params": [],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/l2orderbook/{symbol}",
+      "template": "/v2/l2orderbook/{symbol}",
+      "summary": "Get L2 orderbook",
+      "tag": "Orderbook",
+      "operationId": "getL2Orderbook",
+      "auth": false,
+      "weight": 1,
+      "params": [
+        {
+          "name": "symbol",
+          "in": "path",
+          "required": true,
+          "type": null
+        },
+        {
+          "name": "depth",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/v2/orders",
+      "template": "/v2/orders",
+      "summary": "Cancel Order",
+      "tag": "Orders",
+      "operationId": "cancelOrder",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "order",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/orders",
+      "template": "/v2/orders",
+      "summary": "Get Active Orders",
+      "tag": "Orders",
+      "operationId": "getOrders",
+      "auth": true,
+      "weight": 3,
+      "params": [
+        {
+          "name": "product_ids",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "states",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "contract_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "order_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "start_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "end_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "after",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "before",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/orders",
+      "template": "/v2/orders",
+      "summary": "Place Order",
+      "tag": "Orders",
+      "operationId": "placeOrder",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "order",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "PUT",
+      "path": "/v2/orders",
+      "template": "/v2/orders",
+      "summary": "Edit Order",
+      "tag": "Orders",
+      "operationId": "editOrder",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "order",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/v2/orders/all",
+      "template": "/v2/orders/all",
+      "summary": "Cancel all open orders",
+      "tag": "Orders",
+      "operationId": "cancelAllOrders",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "filters",
+          "in": "body",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/v2/orders/batch",
+      "template": "/v2/orders/batch",
+      "summary": "Delete batch orders",
+      "tag": "Orders",
+      "operationId": "batchDelete",
+      "auth": true,
+      "weight": 25,
+      "params": [
+        {
+          "name": "payload",
+          "in": "body",
+          "required": true,
+          "type": "object"
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/orders/batch",
+      "template": "/v2/orders/batch",
+      "summary": "Create batch orders",
+      "tag": "Orders",
+      "operationId": "batchCreate",
+      "auth": true,
+      "weight": 25,
+      "params": [
+        {
+          "name": "payload",
+          "in": "body",
+          "required": true,
+          "type": "object"
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "PUT",
+      "path": "/v2/orders/batch",
+      "template": "/v2/orders/batch",
+      "summary": "Edit batch orders",
+      "tag": "Orders",
+      "operationId": "batchEdit",
+      "auth": true,
+      "weight": 25,
+      "params": [
+        {
+          "name": "payload",
+          "in": "body",
+          "required": true,
+          "type": "object"
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/orders/bracket",
+      "template": "/v2/orders/bracket",
+      "summary": "Place Bracket order",
+      "tag": "Orders",
+      "operationId": "bracketOrder",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "order",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "PUT",
+      "path": "/v2/orders/bracket",
+      "template": "/v2/orders/bracket",
+      "summary": "Edit Bracket order",
+      "tag": "Orders",
+      "operationId": "bracketOrder",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "order",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/orders/client_order_id/{client_oid}",
+      "template": "/v2/orders/client_order_id/{client_oid}",
+      "summary": "Get Order by client oid",
+      "tag": "Orders",
+      "operationId": "getOrderByCOI",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "client_oid",
+          "in": "path",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/orders/history",
+      "template": "/v2/orders/history",
+      "summary": "Get order history (cancelled and closed)",
+      "tag": "TradeHistory",
+      "operationId": "getOrderHistory",
+      "auth": true,
+      "weight": 10,
+      "params": [
+        {
+          "name": "product_ids",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "contract_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "order_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "start_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "end_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "after",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "before",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/orders/{order_id}",
+      "template": "/v2/orders/{order_id}",
+      "summary": "Get Order by id",
+      "tag": "Orders",
+      "operationId": "getOrderById",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "order_id",
+          "in": "path",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/positions",
+      "template": "/v2/positions",
+      "summary": "Get position",
+      "tag": "Positions",
+      "operationId": "getPositions",
+      "auth": true,
+      "weight": 3,
+      "params": [
+        {
+          "name": "product_id",
+          "in": "query",
+          "required": true,
+          "type": null
+        },
+        {
+          "name": "underlying_asset_symbol",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "PUT",
+      "path": "/v2/positions/auto_topup",
+      "template": "/v2/positions/auto_topup",
+      "summary": "Auto Topup",
+      "tag": "Positions",
+      "operationId": "changeAutoTopup",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "auto_topup",
+          "in": "body",
+          "required": true,
+          "type": "object"
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/positions/change_margin",
+      "template": "/v2/positions/change_margin",
+      "summary": "Add/Remove position margin",
+      "tag": "Positions",
+      "operationId": "changePositionMargin",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "position_margin",
+          "in": "body",
+          "required": true,
+          "type": "object"
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/positions/close_all",
+      "template": "/v2/positions/close_all",
+      "summary": "Close all positions ",
+      "tag": "Positions",
+      "operationId": "closeAllPosition",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "close_all",
+          "in": "body",
+          "required": true,
+          "type": "object"
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/positions/margined",
+      "template": "/v2/positions/margined",
+      "summary": "Get margined positions",
+      "tag": "Positions",
+      "operationId": "getMarginedPositions",
+      "auth": true,
+      "weight": 3,
+      "params": [
+        {
+          "name": "product_ids",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "contract_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/products",
+      "template": "/v2/products",
+      "summary": "Get list of products",
+      "tag": "Products",
+      "operationId": "getProducts",
+      "auth": false,
+      "weight": 3,
+      "params": [
+        {
+          "name": "contract_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "states",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "after",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "before",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "expiry",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/products/?states=expired",
+      "template": "/v2/products/?states=expired",
+      "summary": "Get product settlement prices",
+      "tag": "Settlement Prices",
+      "operationId": "getProduct",
+      "auth": false,
+      "weight": 3,
+      "params": [
+        {
+          "name": "states",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/products/{product_id}/orders/leverage",
+      "template": "/v2/products/{product_id}/orders/leverage",
+      "summary": "Get order leverage",
+      "tag": "Orders",
+      "operationId": "getOrderLeverage",
+      "auth": true,
+      "weight": 3,
+      "params": [
+        {
+          "name": "product_id",
+          "in": "path",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/products/{product_id}/orders/leverage",
+      "template": "/v2/products/{product_id}/orders/leverage",
+      "summary": "Change order leverage",
+      "tag": "Orders",
+      "operationId": "changeOrderLeverage",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "order_leverage",
+          "in": "body",
+          "required": true,
+          "type": "object"
+        },
+        {
+          "name": "product_id",
+          "in": "path",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "product_symbol",
+          "in": "path",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/products/{symbol}",
+      "template": "/v2/products/{symbol}",
+      "summary": "Get product by symbol",
+      "tag": "Products",
+      "operationId": "getProduct",
+      "auth": false,
+      "weight": 3,
+      "params": [
+        {
+          "name": "symbol",
+          "in": "path",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/rate_limits/quota",
+      "template": "/v2/rate_limits/quota",
+      "summary": "Get current rate limit quota",
+      "tag": "Account",
+      "operationId": "currentRateLimitQuota",
+      "auth": false,
+      "weight": 1,
+      "params": [],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/stats",
+      "template": "/v2/stats",
+      "summary": "Get volume stats",
+      "tag": "Stats",
+      "operationId": "getStat",
+      "auth": false,
+      "weight": 1,
+      "params": [],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/sub_accounts",
+      "template": "/v2/sub_accounts",
+      "summary": "Get subaccounts",
+      "tag": "Account",
+      "operationId": "getSubaccounts",
+      "auth": true,
+      "weight": 1,
+      "params": [],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/tickers",
+      "template": "/v2/tickers",
+      "summary": "Get tickers for products",
+      "tag": "Products",
+      "operationId": "getTickers",
+      "auth": false,
+      "weight": 3,
+      "params": [
+        {
+          "name": "contract_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "underlying_asset_symbols",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "expiry_date",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/tickers/{symbol}",
+      "template": "/v2/tickers/{symbol}",
+      "summary": "Get ticker for a product by symbol",
+      "tag": "Products",
+      "operationId": "getTicker",
+      "auth": false,
+      "weight": 3,
+      "params": [
+        {
+          "name": "symbol",
+          "in": "path",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/tickers?contract_types=call_options,put_options&underlying_asset_symbols={underlying_asset_symbols}&expiry_date={expiry_date}",
+      "template": "/v2/tickers?contract_types=call_options,put_options&underlying_asset_symbols={underlying_asset_symbols}&expiry_date={expiry_date}",
+      "summary": "Get option chain",
+      "tag": "Products",
+      "operationId": "getOptionChain",
+      "auth": false,
+      "weight": 3,
+      "params": [
+        {
+          "name": "contract_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "underlying_asset_symbols",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "expiry_date",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/trades/{symbol}",
+      "template": "/v2/trades/{symbol}",
+      "summary": "Get public trades",
+      "tag": "Trades",
+      "operationId": "getTrades",
+      "auth": false,
+      "weight": 1,
+      "params": [
+        {
+          "name": "symbol",
+          "in": "path",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "PUT",
+      "path": "/v2/users/margin_mode",
+      "template": "/v2/users/margin_mode",
+      "summary": "Change margin mode",
+      "tag": "Account",
+      "operationId": "changeMarginMode",
+      "auth": true,
+      "weight": 5,
+      "params": [
+        {
+          "name": "change_margin_mode",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "PUT",
+      "path": "/v2/users/reset_mmp",
+      "template": "/v2/users/reset_mmp",
+      "summary": "Reset MMP",
+      "tag": "MMP",
+      "operationId": "resetMMP",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "reset_mmp",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/users/trading_preferences",
+      "template": "/v2/users/trading_preferences",
+      "summary": "Get users trading preferences",
+      "tag": "Account",
+      "operationId": "getTradingPreferences",
+      "auth": true,
+      "weight": 1,
+      "params": [],
+      "bodySchema": null
+    },
+    {
+      "method": "PUT",
+      "path": "/v2/users/trading_preferences",
+      "template": "/v2/users/trading_preferences",
+      "summary": "Update users trading preferences",
+      "tag": "Account",
+      "operationId": "updateTradingPreferences",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "trading_preferences",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "PUT",
+      "path": "/v2/users/update_mmp",
+      "template": "/v2/users/update_mmp",
+      "summary": "Update MMP config",
+      "tag": "MMP",
+      "operationId": "updateMMP",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "mmp_config",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/wallet/balances",
+      "template": "/v2/wallet/balances",
+      "summary": "Get Wallet Balances",
+      "tag": "Wallet",
+      "operationId": "getBalances",
+      "auth": true,
+      "weight": 3,
+      "params": [],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/wallet/transactions",
+      "template": "/v2/wallet/transactions",
+      "summary": "Get Wallet transactions",
+      "tag": "Wallet",
+      "operationId": "getTransactions",
+      "auth": true,
+      "weight": 10,
+      "params": [
+        {
+          "name": "asset_ids",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "start_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "end_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "after",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "before",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "transaction_types",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/wallet/transactions/download",
+      "template": "/v2/wallet/transactions/download",
+      "summary": "Download Wallet transactions",
+      "tag": "Wallet",
+      "operationId": "downloadTransactions",
+      "auth": true,
+      "weight": 10,
+      "params": [
+        {
+          "name": "asset_ids",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "start_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "end_time",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "after",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "before",
+          "in": "query",
+          "required": false,
+          "type": null
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "required": false,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "POST",
+      "path": "/v2/wallets/sub_account_balance_transfer",
+      "template": "/v2/wallets/sub_account_balance_transfer",
+      "summary": "Request asset transfer",
+      "tag": "Wallet",
+      "operationId": "assetTransfer",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "assetTransfer",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    },
+    {
+      "method": "GET",
+      "path": "/v2/wallets/sub_accounts_transfer_history",
+      "template": "/v2/wallets/sub_accounts_transfer_history",
+      "summary": "Request subaccount balance transfer history.",
+      "tag": "Wallet",
+      "operationId": "SubaccountTransferHistory",
+      "auth": true,
+      "weight": 1,
+      "params": [
+        {
+          "name": "subaccountTransferHistory",
+          "in": "body",
+          "required": true,
+          "type": null
+        }
+      ],
+      "bodySchema": null
+    }
+  ]
+}

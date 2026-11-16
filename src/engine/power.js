@@ -17,7 +17,16 @@ export class PowerError extends Error {
  *
  * Boot policy: Power always starts OFF. A crash must never silently resume trading.
  */
-export function createPowerEngine({ appState, audit, positions, scheduler, logger, safeMode = false }) {
+export function createPowerEngine({
+  appState,
+  audit,
+  positions,
+  scheduler,
+  logger,
+  safeMode = false,
+  onPowerOn = null,
+  onPowerOff = null,
+}) {
   const state = {
     power: 'off',
     autoTrader: 'off',
@@ -78,6 +87,11 @@ export function createPowerEngine({ appState, audit, positions, scheduler, logge
       state.since = Date.now();
       persist();
       scheduler.start();
+      if (onPowerOn) {
+        Promise.resolve(onPowerOn()).catch((err) =>
+          logger.error('power-on services failed', { error: err.message }),
+        );
+      }
       audit.append({ actor, action: 'power_on', subject: 'power', detail: { mode: state.mode } });
       logger.info('power on', { mode: state.mode });
       return snapshot();
@@ -99,6 +113,13 @@ export function createPowerEngine({ appState, audit, positions, scheduler, logge
       state.since = Date.now();
       persist();
       scheduler.stop();
+      if (onPowerOff) {
+        try {
+          onPowerOff();
+        } catch (err) {
+          logger.error('power-off services failed', { error: err.message });
+        }
+      }
       audit.append({
         actor,
         action: 'power_off',
