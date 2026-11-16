@@ -14,7 +14,7 @@ export class RiskError extends Error {
  * Hard risk enforcement. Daily loss halts new entries for that wallet for the rest of the
  * IST day; max drawdown suspends it until a manual reset. Neither breach auto-flattens.
  */
-export function createRiskEngine({ repos, config, execution, audit, logger }) {
+export function createRiskEngine({ repos, config, execution, audit, logger, notifier = null }) {
   const limits = config.riskLimits;
   const cache = new Map();
   let liveGate = null;
@@ -71,6 +71,14 @@ export function createRiskEngine({ repos, config, execution, audit, logger }) {
           detail: { dailyPct, limit: limits.max_daily_loss_pct, equity },
         });
         logger.error('daily loss breach', { wallet, dailyPct });
+        void notifier?.notify({
+          severity: 'critical',
+          category: 'risk',
+          title: `Daily loss limit hit · ${wallet}`,
+          body: `${dailyPct.toFixed(2)}% (limit ${limits.max_daily_loss_pct}%). New entries halted; positions kept.`,
+          data: { wallet, dailyPct },
+          dedupeKey: `daily-loss-${wallet}-${day}`,
+        });
       }
       if (drawdownPct >= limits.max_drawdown_pct && !state.suspended) {
         state.suspended = 1;
@@ -90,6 +98,14 @@ export function createRiskEngine({ repos, config, execution, audit, logger }) {
           detail: { drawdownPct, limit: limits.max_drawdown_pct, equity, hwm: state.hwm },
         });
         logger.error('max drawdown breach', { wallet, drawdownPct });
+        void notifier?.notify({
+          severity: 'critical',
+          category: 'risk',
+          title: `Max drawdown breached · ${wallet}`,
+          body: `${drawdownPct.toFixed(2)}% (limit ${limits.max_drawdown_pct}%). Trading suspended; positions kept for your decision.`,
+          data: { wallet, drawdownPct },
+          dedupeKey: `max-dd-${wallet}-${day}`,
+        });
       }
 
       repos.risk.setDay(day, wallet, state.day_start);
@@ -208,6 +224,13 @@ export function createRiskEngine({ repos, config, execution, audit, logger }) {
     repos.risk.resolveBreaches(actor);
     repos.risk.addReset(wallet, actor, reason);
     audit.append({ actor, action: 'risk_reset', subject: wallet, detail: { reason } });
+    void notifier?.notify({
+      severity: 'warning',
+      category: 'risk',
+      title: `Risk reset · ${wallet}`,
+      body: reason,
+      data: { wallet, reason },
+    });
     logger.warn('risk reset', { wallet, actor, reason });
     return refresh();
   }
@@ -243,6 +266,13 @@ export function createRiskEngine({ repos, config, execution, audit, logger }) {
       }
     }
     audit.append({ actor, action: flatten ? 'emergency_stop_flatten' : 'emergency_stop', detail: {} });
+    void notifier?.notify({
+      severity: 'critical',
+      category: 'risk',
+      title: flatten ? 'Emergency stop + flatten' : 'Emergency stop',
+      body: flatten ? 'Entries halted and all open positions closed.' : 'Entries halted; protective exits remain.',
+      data: { flatten, actor },
+    });
     logger.warn('emergency stop', { flatten, actor });
     return refresh();
   }

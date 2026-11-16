@@ -10,7 +10,7 @@ import { createProxyDispatcher } from '../delta/proxy.js';
  * Owns the Delta connections for the app. Started on Power ON, stopped on Power OFF.
  * Power OFF must leave no sockets, timers or polling behind.
  */
-export function createDeltaConnections({ config, credentials, logger }) {
+export function createDeltaConnections({ config, credentials, logger, notifier = null }) {
   const clock = createClockGuard({ maxSkewMs: 3000 });
   const limiter = createRateLimiter({ logger });
   const client = createDeltaClient({
@@ -20,6 +20,15 @@ export function createDeltaConnections({ config, credentials, logger }) {
     logger,
     clock,
     limiter,
+    onError: (error) =>
+      notifier?.notify({
+        severity: 'warning',
+        category: 'api',
+        title: `Delta API error · ${error.code || error.status || 'request'}`,
+        body: `${error.method} ${error.path}`,
+        data: error,
+        dedupeKey: `api-${error.code || 'error'}-${error.path}`,
+      }),
   });
 
   const disabled = config.runtime?.disableNetwork === true;
@@ -77,11 +86,20 @@ export function createDeltaConnections({ config, credentials, logger }) {
     } catch (err) {
       clockProbe = { ok: false, error: err.code || err.message, at: Date.now() };
       logger.warn('clock/connectivity probe failed', { error: err.code || err.message });
+      void notifier?.notify({
+        severity: 'warning',
+        category: 'connectivity',
+        title: 'Delta connectivity probe failed',
+        body: String(err.code || err.message),
+        data: { at: Date.now() },
+        dedupeKey: 'connectivity-probe-failed',
+      });
     }
 
     publicSocket = createPublicSocket({
       proxyUrl: credentials.proxyUrl,
       logger,
+      notifier,
       channels: [{ name: 'ticker', symbols: ['BTCUSD', 'ETHUSD'] }],
     });
     publicSocket.connect();
@@ -92,6 +110,7 @@ export function createDeltaConnections({ config, credentials, logger }) {
       apiSecret: credentials.apiSecret,
       proxyUrl: credentials.proxyUrl,
       logger,
+      notifier,
     });
     privateSocket.connect();
   }

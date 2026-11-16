@@ -17,6 +17,7 @@ export function createSocketClient({
   logger = null,
   onOpen = null,
   onMessage = null,
+  onState = null,
   heartbeat = true,
   watchdogMs = 40_000,
 }) {
@@ -58,6 +59,11 @@ export function createSocketClient({
     state = next;
     if (detail) lastError = detail;
     logger?.info('socket state', { socket: name, state: next, detail });
+    try {
+      onState?.(next, detail);
+    } catch (err) {
+      logger?.error('socket onState failed', { socket: name, error: err.message });
+    }
   }
 
   function send(payload) {

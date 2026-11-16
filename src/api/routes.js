@@ -1,4 +1,5 @@
 import path from 'node:path';
+import fs from 'node:fs';
 import { ENDPOINTS_META, findEndpoint, listEndpoints } from '../delta/endpoints.js';
 import { RESOLUTION_SECONDS } from '../market/candles.js';
 
@@ -69,13 +70,14 @@ export function createApiRouter(context) {
       wallet: context.execution.walletSummary(),
       openPositions: repos.positions.openCount(),
       idle: repos.edge.latestIdle(),
-      risk: repos.risk.allStates().map((row) => ({
+      riskState: repos.risk.allStates().map((row) => ({
         wallet: row.wallet,
         halted: Boolean(row.halted),
         suspended: Boolean(row.suspended),
         reason: row.reason,
       })),
       live: context.liveGate.status(),
+      unreadNotifications: repos.notifications.unreadCount(),
       risk: {
         ok: config.riskStatus.ok,
         actualHash: config.riskStatus.actualHash,
@@ -543,6 +545,150 @@ export function createApiRouter(context) {
           mode: repos.appState.get('mode', 'paper'),
           live: context.liveGate.status(),
         });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/notifications') {
+        const unreadOnly = url.searchParams.get('unread') === '1';
+        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 100)));
+        return sendJson(res, 200, {
+          ok: true,
+          notifications: unreadOnly ? repos.notifications.unread(limit) : repos.notifications.list(limit),
+          unread: repos.notifications.unreadCount(),
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/notifications/read') {
+        const body = await readJsonBody(req);
+        if (body.all === true) repos.notifications.markAllRead();
+        else if (body.id) repos.notifications.markRead(Number(body.id));
+        return sendJson(res, 200, { ok: true, unread: repos.notifications.unreadCount() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/notifications/test') {
+        const result = await context.notifier.test();
+        return sendJson(res, 200, { ok: true, result, unread: repos.notifications.unreadCount() });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/notifications/settings') {
+        const webhook = repos.appState.get('notify_webhook', '');
+        let host = null;
+        try {
+          host = webhook ? new URL(webhook).host : null;
+        } catch {
+          host = null;
+        }
+        return sendJson(res, 200, { ok: true, webhookConfigured: Boolean(webhook), webhookHost: host });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/notifications/settings') {
+        const body = await readJsonBody(req);
+        const webhook = String(body.webhook || '').trim();
+        if (webhook && !/^https?:\/\//i.test(webhook)) {
+          return sendJson(res, 400, { ok: false, error: 'invalid_webhook' });
+        }
+        repos.appState.set('notify_webhook', webhook);
+        repos.audit.append({ actor: 'user', action: 'notify_webhook_updated', detail: { configured: Boolean(webhook) } });
+        return sendJson(res, 200, { ok: true, webhookConfigured: Boolean(webhook) });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/logs') {
+        const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit') || 200)));
+        const minLevel = url.searchParams.get('level') || 'debug';
+        const query = (url.searchParams.get('q') || '').toLowerCase();
+        const rank = { debug: 10, info: 20, warn: 30, error: 40 };
+        const threshold = rank[minLevel] || 10;
+        let lines = [];
+        try {
+          const dir = config.paths.logDir;
+          const files = fs
+            .readdirSync(dir)
+            .filter((name) => /^app-.*\.log$/.test(name))
+            .sort()
+            .reverse()
+            .slice(0, 2);
+          for (const file of files) {
+            const text = fs.readFileSync(path.join(dir, file), 'utf8');
+            const entries = text
+              .split('\n')
+              .filter(Boolean)
+              .slice(-limit * 3)
+              .map((line) => {
+                try {
+                  return JSON.parse(line);
+                } catch {
+                  return null;
+                }
+              })
+              .filter(Boolean)
+              .filter((entry) => (rank[entry.level] || 0) >= threshold)
+              .filter((entry) => !query || JSON.stringify(entry).toLowerCase().includes(query));
+            lines.push(...entries);
+          }
+        } catch {
+          lines = [];
+        }
+        lines = lines.slice(-limit).reverse();
+        return sendJson(res, 200, { ok: true, lines, file: context.logger.file() });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/logs/files') {
+        let files = [];
+        try {
+          files = fs
+            .readdirSync(config.paths.logDir)
+            .filter((name) => /^app-.*\.log$/.test(name))
+            .sort()
+            .reverse();
+        } catch {
+          files = [];
+        }
+        return sendJson(res, 200, { ok: true, files });
+      }
+
+      const positionDetails = url.pathname.match(/^\/api\/positions\/(\d+)$/);
+      if (req.method === 'GET' && positionDetails) {
+        const position = repos.positions.get(Number(positionDetails[1]));
+        if (!position) return sendJson(res, 404, { ok: false, error: 'not_found' });
+        const orders = repos.orders.byPosition(position.id).map((order) => ({
+          ...order,
+          fills: repos.orders.fills(order.id),
+        }));
+        const signal = position.signal_id ? repos.strategies.getSignal(position.signal_id) : null;
+        return sendJson(res, 200, { ok: true, position, orders, signal });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/trades.csv') {
+        const from = Number(url.searchParams.get('from') || 0);
+        const to = Number(url.searchParams.get('to') || Date.now());
+        const rows = repos.positions.closedRange(from, to, 5000);
+        const header = [
+          'id','symbol','market_type','strategy_id','side','qty','entry_price','exit_price',
+          'opened_at','closed_at','duration_sec','gross_pnl','fees','funding','net_pnl',
+          'roi_pct','exit_reason','mode',
+        ];
+        const csv = [header.join(',')];
+        for (const row of rows) {
+          const fees = (row.fees_entry || 0) + (row.fees_exit || 0);
+          const duration = row.closed_at ? Math.round((row.closed_at - row.opened_at) / 1000) : '';
+          const roi = row.margin ? (row.net_pnl / row.margin) * 100 : '';
+          csv.push(
+            [
+              row.id, row.symbol, row.market_type, row.strategy_id || '', row.side, row.qty,
+              row.entry_price, row.exit_price, row.opened_at, row.closed_at, duration,
+              row.gross_pnl, fees, row.funding_paid || 0, row.net_pnl,
+              Number.isFinite(roi) ? roi.toFixed(2) : '', row.exit_reason || '', row.mode,
+            ]
+              .map((value) => (typeof value === 'string' && value.includes(',') ? `"${value}"` : value))
+              .join(','),
+          );
+        }
+        const payload = csv.join('\n');
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="housefly-trades-${Date.now()}.csv"`,
+          'Content-Length': Buffer.byteLength(payload),
+        });
+        return res.end(payload);
       }
 
       if (req.method === 'GET' && url.pathname === '/api/market/summary') {

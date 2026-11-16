@@ -17,6 +17,7 @@ export function createPrivateSocket({
   apiSecret,
   proxyUrl = '',
   logger = null,
+  notifier = null,
   channels = [
     { name: 'orders', symbols: ['all'] },
     { name: 'positions', symbols: ['all'] },
@@ -56,8 +57,7 @@ export function createPrivateSocket({
         },
       });
     },
-    onMessage(message, socket) {
-      const type = message?.type || 'unknown';
+    onMessage(message, socket) {      const type = message?.type || 'unknown';
       state.types[type] = (state.types[type] || 0) + 1;
       if (type === 'key-auth') {
         state.authenticated = message.success === true;
@@ -77,6 +77,17 @@ export function createPrivateSocket({
             }))
           : null;
         state.rejected = (state.subscriptions || []).filter((c) => c.error).map((c) => c.name);
+      }
+    },
+    onState(state, detail) {
+      if (state === 'stalled' || state === 'error') {
+        void notifier?.notify({
+          severity: 'warning',
+          category: 'connectivity',
+          title: `Private WebSocket ${state}`,
+          body: detail || 'connection problem',
+          dedupeKey: `ws-private-${state}`,
+        });
       }
     },
   });

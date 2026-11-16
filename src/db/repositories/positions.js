@@ -24,6 +24,11 @@ export function createPositionsRepository(db) {
   const openStmt = db.prepare("SELECT * FROM positions WHERE status = 'open' ORDER BY opened_at");
   const openByModeStmt = db.prepare("SELECT * FROM positions WHERE status = 'open' AND mode = ? ORDER BY opened_at");
   const closedStmt = db.prepare("SELECT * FROM positions WHERE status = 'closed' ORDER BY closed_at DESC LIMIT ?");
+  const closedRangeStmt = db.prepare(`
+    SELECT * FROM positions
+    WHERE status = 'closed' AND closed_at >= ? AND closed_at <= ?
+    ORDER BY closed_at DESC LIMIT ?
+  `);
   const openCountStmt = db.prepare("SELECT COUNT(*) AS n FROM positions WHERE status = 'open'");
   const openCountByModeStmt = db.prepare("SELECT COUNT(*) AS n FROM positions WHERE status = 'open' AND mode = ?");
   const openForStrategyStmt = db.prepare(
@@ -54,6 +59,8 @@ export function createPositionsRepository(db) {
     open: () => openStmt.all(),
     openByMode: (mode) => openByModeStmt.all(mode),
     closed: (limit = 200) => closedStmt.all(Math.max(1, Math.min(2000, limit))),
+    closedRange: (from, to, limit = 2000) =>
+      closedRangeStmt.all(from, to, Math.max(1, Math.min(5000, limit))),
     openCount: (mode = null) => (mode ? openCountByModeStmt.get(mode).n : openCountStmt.get().n),
     openForStrategy: (strategyId, symbol) => openForStrategyStmt.get(strategyId, symbol) || null,
     setManual: (id, manual) => manualStmt.run(manual ? 1 : 0, id),

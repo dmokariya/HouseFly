@@ -627,3 +627,30 @@ dialog input {
 .risk-reset { display: flex; gap: 6px; margin-top: 10px; }
 .risk-reset input { flex: 1; min-width: 0; }
 .mode-active { color: var(--amber); border-color: rgba(245, 185, 66, 0.4); background: var(--amber-soft); }
+
+/* ---------- notifications / logs / charts ---------- */
+#bellCount {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.notify-list { list-style: none; margin: 10px 0; padding: 0; max-height: 340px; overflow: auto; }
+.notify-list li { border-bottom: 1px solid var(--border-soft); padding: 8px 2px; font-size: 11.5px; }
+.notify-list .n-head { display: flex; justify-content: space-between; gap: 8px; }
+.notify-list .n-title { font-weight: 600; }
+.notify-list .n-meta { color: var(--muted); font-size: 10px; font-family: var(--mono); }
+.notify-list .n-body { color: var(--muted); margin-top: 3px; }
+.notify-list .unread { color: var(--amber); }
+.trade-details { max-height: 420px; overflow: auto; font-size: 11.5px; }
+.trade-details h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 12px 0 6px; }
+.trade-details table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 10.5px; }
+.trade-details th, .trade-details td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--border-soft); }
+.trade-details th:first-child, .trade-details td:first-child { text-align: left; }
+.chart { height: 320px; width: 100%; }
+#equityChart { height: 240px; }

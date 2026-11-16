@@ -17,6 +17,8 @@ import { createOrdersRepository } from './db/repositories/orders.js';
 import { createBreakRepository } from './db/repositories/break.js';
 import { createEdgeRepository } from './db/repositories/edge.js';
 import { createRiskRepository } from './db/repositories/risk.js';
+import { createNotificationRepository } from './db/repositories/notifications.js';
+import { createNotifier } from './notify/notifier.js';
 import { createQuoteProvider } from './execution/quotes.js';
 import { createPaperBroker } from './execution/paper-broker.js';
 import { createExecutionService } from './execution/service.js';
@@ -80,6 +82,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     break: createBreakRepository(db),
     edge: createEdgeRepository(db),
     risk: createRiskRepository(db),
+    notifications: createNotificationRepository(db),
   };
 
   const seededUsd = repos.wallet.get('USD');
@@ -118,10 +121,18 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
 
   const safeMode = !config.riskStatus.ok || !integrityOk;
   const scheduler = createScheduler({ logger });
+  const notifier = createNotifier({
+    repos,
+    config,
+    appState: repos.appState,
+    logger,
+    macosEnabled: env.NODE_ENV !== 'test',
+  });
   const connections = createDeltaConnections({
     config,
     credentials: readDeltaCredentials({ rootDir, env }),
     logger,
+    notifier,
   });
   const quoteProvider = createQuoteProvider({ repos, connections, costs: config.costs });
   const liveGate = createLiveGate({
@@ -130,6 +141,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     appState: repos.appState,
     audit: repos.audit,
     logger,
+    notifier,
   });
   const paperBroker = createPaperBroker({
     db,
@@ -161,6 +173,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     getQuote: quoteProvider.getQuote,
     connections,
     logger,
+    notifier,
   });
   let autoTrader = null;
   const breakEngine = createBreakEngine({
@@ -169,6 +182,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     execution,
     autoTrader: { stop: (options) => autoTrader?.stop(options) },
     logger,
+    notifier,
   });
   const power = createPowerEngine({
     appState: repos.appState,
@@ -190,6 +204,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     execution,
     audit: repos.audit,
     logger,
+    notifier,
   });
   risk.setLiveGate(liveGate);
   execution.setRiskCheck((args) =>
@@ -222,7 +237,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   repos.strategies.upsertStrategies(strategyRows());
   const runner = createStrategyRunner({ repos, logger });
   const backtests = createBacktestService({ rootDir, repos, config, logger });
-  const edgeService = createEdgeService({ repos, config, logger });
+  const edgeService = createEdgeService({ repos, config, logger, notifier });
 
   scheduler.register('health', config.app.scheduler.healthSampleMs, () =>
     healthMonitor.sample('scheduled'),
@@ -285,6 +300,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     breakEngine,
     quoteProvider,
     edgeService,
+    notifier,
     safeMode,
     integrityOk,
     migrationResult,

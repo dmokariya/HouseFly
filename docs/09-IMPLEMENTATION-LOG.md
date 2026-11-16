@@ -421,3 +421,48 @@ the read-only key and `DELTA_LIVE_TRADING_ENABLED=false`.
 **M8 exit tests:** 108/108 automated tests pass; daily loss/DD halts, reset, caps, emergency
 stop, live gate refusal, mock order lifecycle, protection failure and orphan adoption
 verified.
+
+---
+
+## M9 — dashboard completion and notifications (2026-11-16)
+
+**Status:** complete. All nine planned tabs now exist (Overview, Running Trades, Trade
+History, Strategies, Edge, Paper Wallet, Market/Explorer, Logs/Health, Settings/Risk),
+plus notifications and charts.
+
+### Built
+
+| Area | Files | Result |
+|------|-------|--------|
+| Notifications | migration 010, `notify/notifier.js`, routes | in-app centre, macOS Notification Center, optional webhook; delivery status recorded; test button |
+| Events | execution, risk, break, edge, live gate, connections | trade entry/exit, risk breaches, emergency stop, Break, promotions, live arm/disarm, API/WS connectivity |
+| Logs & Health | `/api/logs`, `/api/logs/files`, Logs tab | level/search filters, health cards, socket/clock/quota/DB/engine state, health sample table |
+| Trade details | `/api/positions/:id`, Trades drawer | position facts, linked orders/fills, signal features, MFE/MAE, duration |
+| History | `/api/positions` date filters, `/api/trades.csv` | IST date range, CSV export |
+| Charts | vendored `lightweight-charts` | market candlesticks with 15m/1h/4h/1d, paper P&L curve (USD perps + INR spot, separate scales, IST labels) |
+| Overview | Portfolio card | per-wallet equity, open positions, unrealized P&L, idle state |
+| Webhook | Settings | optional URL, masked status, delivery recorded per notification |
+
+### Live verification
+
+- Test notification delivered **in-app and via macOS Notification Center**; unread counter
+  appears in the header (2 unread at verification).
+- `/api/logs` returned real structured entries; `/api/logs/files` lists the log files.
+- `/api/trades.csv` returned the two verified paper trades with header/rows.
+- Trade details returned the linked entry order and fills.
+- Charts rendered for the Market detail and the Wallet P&L curve; IST labels after
+  localization.
+- Notifications now fire on paper entries/exits, risk events, Break, promotions, live
+  arming and API/WebSocket connectivity problems.
+
+### Limits
+
+- Webhook is optional and was not configured during verification; delivery code is wired
+  and reported per notification.
+- macOS notifications depend on system permission; failures are recorded, never thrown.
+- Logs endpoint reads the two most recent daily files (bounded); full history remains on
+  disk with 90-day retention.
+- Charts refresh on navigation/action, not via a streaming tick chart.
+
+**M9 exit tests:** 109/109 automated tests pass; notifications, logs, CSV, details, charts
+and all tabs verified in the running app.

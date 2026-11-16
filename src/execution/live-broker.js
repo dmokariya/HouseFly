@@ -129,9 +129,9 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
       }
     }
 
+    repos.orders.setPosition(orderId, positionId);
     return { order: repos.orders.get(orderId), position: repos.positions.get(positionId), partial: false };
   }
-
   async function close(positionId, { reason = 'manual', actor = 'user' } = {}) {
     const position = repos.positions.get(positionId);
     if (!position) throw new BrokerError('position_not_found', 'position not found', 404);
@@ -177,6 +177,7 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
       reason,
       strategy_id: position.strategy_id,
       signal_id: null,
+      position_id: position.id,
       intent_json: JSON.stringify({ close: true, reason, actor }),
     });
     repos.orders.addFill(orderId, { qty: position.qty, price: exitPrice, fee });

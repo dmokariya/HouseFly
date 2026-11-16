@@ -37,7 +37,7 @@ function tradeFromBacktest(trade) {
   };
 }
 
-export function createEdgeService({ repos, config, logger }) {
+export function createEdgeService({ repos, config, logger, notifier = null }) {
   const risk = config.riskLimits;
 
   function latestBacktestRun() {
@@ -224,7 +224,17 @@ export function createEdgeService({ repos, config, logger }) {
       };
     });
     repos.edge.insertScores(rows);
-    for (const promotion of promotionRows) repos.edge.addPromotion(promotion);
+    for (const promotion of promotionRows) {
+      repos.edge.addPromotion(promotion);
+      void notifier?.notify({
+        severity: promotion.to_state === 'paper' ? 'warning' : 'info',
+        category: 'strategy',
+        title: `${promotion.strategy_id} ${promotion.regime}/${promotion.market_type} → ${promotion.to_state}`,
+        body: `Edge score ${promotion.score === null ? '—' : promotion.score.toFixed(1)}; rank ${promotion.rank_pct === null ? '—' : promotion.rank_pct.toFixed(0)}%`,
+        data: promotion,
+        dedupeKey: `promotion-${promotion.strategy_id}-${promotion.regime}-${promotion.market_type}-${promotion.to_state}`,
+      });
+    }
 
     const latestRows = repos.edge.latest();
     const allocations = [];

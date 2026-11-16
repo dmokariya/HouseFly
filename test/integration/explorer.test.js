@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../../src/server.js';
 import { makeTempRoot, removeTempRoot } from '../helpers/temp-root.js';
+import { normalizeProduct, normalizeTicker } from '../../src/market/products.js';
 
 async function bootFrom(root) {
   const app = createApp({
@@ -239,4 +240,78 @@ test('wallet, positions, AutoTrader and Break APIs are wired', async (t) => {
   assert.equal(status.body.status.autoTrader, 'off');
   assert.equal(status.body.status.break, false);
   assert.ok(status.body.status.wallet.usd.available > 0);
+});
+
+test('notifications, logs, CSV and trade details are wired', async (t) => {
+  const root = makeTempRoot();
+  const { app, base } = await bootFrom(root);
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+
+  const testNotify = await json(base, '/api/notifications/test', { method: 'POST', body: '{}' });
+  assert.equal(testNotify.res.status, 200);
+  const notifications = await json(base, '/api/notifications');
+  assert.ok(notifications.body.notifications.length >= 1);
+  assert.equal(notifications.body.unread >= 1, true);
+  const read = await json(base, '/api/notifications/read', {
+    method: 'POST',
+    body: JSON.stringify({ all: true }),
+  });
+  assert.equal(read.body.unread, 0);
+
+  const logs = await json(base, '/api/logs?limit=20');
+  assert.equal(logs.res.status, 200);
+  assert.ok(Array.isArray(logs.body.lines));
+
+  const files = await json(base, '/api/logs/files');
+  assert.equal(files.res.status, 200);
+  assert.ok(Array.isArray(files.body.files));
+
+  const { app: application } = { app };
+  const product = normalizeProduct({
+    id: 27,
+    symbol: 'BTCUSD',
+    description: 'Bitcoin perpetual',
+    contract_type: 'perpetual_futures',
+    state: 'live',
+    trading_status: 'operational',
+    underlying_asset: { symbol: 'BTC' },
+    quoting_asset: { symbol: 'USD' },
+    tick_size: '0.5',
+    contract_value: '0.001',
+    contract_unit_currency: 'BTC',
+    taker_commission_rate: '0.0005',
+    maker_commission_rate: '0.0002',
+    product_specs: { tags: [] },
+  });
+  application.context.repos.market.upsertProducts([product]);
+  application.context.repos.market.upsertTickers([
+    normalizeTicker({
+      symbol: 'BTCUSD',
+      mark_price: '100',
+      close: '100',
+      open: '100',
+      high: '101',
+      low: '99',
+      volume: '1000',
+      turnover_usd: '50000000',
+      quotes: { best_bid: '99.99', best_ask: '100.01', bid_size: '100000', ask_size: '100000' },
+    }),
+  ]);
+  const opened = application.context.paperBroker.open({
+    symbol: 'BTCUSD', side: 'long', qty: 10, strategyId: 'S01', signalId: 1, stop: 95, target: 110,
+  });
+  const details = await json(base, `/api/positions/${opened.position.id}`);
+  assert.equal(details.res.status, 200);
+  assert.ok(details.body.orders.length >= 1);
+  assert.ok(details.body.orders[0].fills.length >= 1);
+
+  application.context.paperBroker.close(opened.position.id, { reason: 'test' });
+  const csv = await fetch(`${base}/api/trades.csv`);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  const text = await csv.text();
+  assert.match(text, /^id,symbol,market_type/);
+  assert.match(text, /BTCUSD/);
 });

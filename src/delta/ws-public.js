@@ -7,7 +7,7 @@ export const DELTA_PUBLIC_WS = 'wss://public-socket.india.delta.exchange';
  * (`ticker` on the public endpoint; `v2/ticker` is rejected). Subscriptions can grow
  * dynamically as positions open.
  */
-export function createPublicSocket({ proxyUrl = '', logger = null, channels = [] } = {}) {
+export function createPublicSocket({ proxyUrl = '', logger = null, channels = [], notifier = null } = {}) {
   const state = {
     subscriptions: null,
     rejected: [],
@@ -36,8 +36,7 @@ export function createPublicSocket({ proxyUrl = '', logger = null, channels = []
     onOpen(socket) {
       if (symbols.size) socket.send(subscribePayload());
     },
-    onMessage(message) {
-      const type = message?.type || 'unknown';
+    onMessage(message) {      const type = message?.type || 'unknown';
       state.lastType = type;
       state.types[type] = (state.types[type] || 0) + 1;
       if (type === 'subscriptions') {
@@ -65,6 +64,17 @@ export function createPublicSocket({ proxyUrl = '', logger = null, channels = []
           state.lastTicker = ticker;
         }
         state.tickerUpdates = (state.tickerUpdates || 0) + 1;
+      }
+    },
+    onState(state, detail) {
+      if (state === 'stalled' || state === 'error') {
+        void notifier?.notify({
+          severity: 'warning',
+          category: 'connectivity',
+          title: `Public WebSocket ${state}`,
+          body: detail || 'connection problem',
+          dedupeKey: `ws-public-${state}`,
+        });
       }
     },
   });

@@ -278,6 +278,12 @@ adoption.
 ### M9 — Complete dashboard and notifications
 
 - All nine tabs, charts, filters, drawers, status bar, notification centre, SSE, refresh.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+all nine tabs present; logs/health, trade details, date filters, CSV, market candlesticks,
+wallet P&L curve, portfolio card, and in-app + macOS notifications verified live.
+
 - Tests: E2E UI, no placeholders, every feature mapped, responsive, notifications.
 - Exit: every tab has verified working functionality; feature register updated.
 
@@ -411,17 +417,17 @@ verification) at each milestone; M1 is reflected below.
 | F38 | Capital allocation | learning/allocator | Edge | Verified | M7 caps+idle |
 | F39 | Idle Capital Regime | learning/idle | Overview/Edge | Verified | M7 active both wallets |
 | F40 | MFE/MAE/ROI/invested/duration | learning/journal | Trades | Planned | |
-| F41 | Overview cards/charts | web | Overview | Planned | |
-| F42 | Running Trades table/drawer | web | Running | Implemented | M6 trade table; drawer M9 |
-| F43 | Trade History filters/export | web | History | Implemented | M6 history; filters M9 |
-| F44 | Strategies & Regimes tab | web | Strategies | Implemented | M4 status+signals; promo history M7 |
+| F41 | Overview cards/charts | web | Overview | Verified | M9 portfolio card |
+| F42 | Running Trades table/drawer | web | Running | Verified | M9 details drawer |
+| F43 | Trade History filters/export | web | History | Verified | M9 date+CSV |
+| F44 | Strategies & Regimes tab | web | Strategies | Verified | M4-M7 complete |
 | F45 | Edge Scorecard tab | web | Edge | Verified | M7 |
 | F46 | Paper Wallet tab | web | Wallet | Verified | M6 |
-| F47 | Market & API Explorer tab | web | Market/API | Implemented | M3 table+regimes; chart in M9 |
-| F48 | Logs & System Health tab | web | Logs | Planned | |
+| F47 | Market & API Explorer tab | web | Market/API | Verified | M9 chart |
+| F48 | Logs & System Health tab | web | Logs | Verified | M9 |
 | F49 | Settings & Risk tab | web | Settings | Planned | |
 | F50 | Status bar + refresh | web | global | Verified | M1 |
-| F51 | Notifications (in-app/macOS/webhook) | notify | global | Planned | |
+| F51 | Notifications (in-app/macOS/webhook) | notify | global | Verified | M9 macOS+in-app |
 | F52 | Structured logs + error reporting | logger | Logs | Verified | M1 redaction/rotation |
 | F53 | DB schema/retention/vacuum | db | Health | Implemented | M1 foundation tables; trading tables per milestone |
 | F54 | SQLite backups + manifest + retention | backup | Settings | Planned | |

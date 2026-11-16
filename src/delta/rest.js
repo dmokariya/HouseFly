@@ -45,6 +45,7 @@ export function createDeltaClient({
   maxRetries = 2,
   clock = null,
   limiter = null,
+  onError = null,
 } = {}) {
   const dispatcher = createProxyDispatcher(proxyUrl);
   let lastSkewMs = null;
@@ -152,6 +153,7 @@ export function createDeltaClient({
         attempt += 1;
       }
     }
+    onError?.({ method, path, code: lastError?.code, status: lastError?.status });
     throw lastError;
   }
 

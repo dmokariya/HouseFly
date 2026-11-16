@@ -7,7 +7,7 @@ const ACTIONS = new Set(['exit', 'continue', 'manual']);
  * before Break starts. Exit Now closes it; Continue keeps automated exits; Manual stops
  * automated exits and allows close-only control.
  */
-export function createBreakEngine({ repos, audit, execution, autoTrader, logger }) {
+export function createBreakEngine({ repos, audit, execution, autoTrader, logger, notifier = null }) {
   function active() {
     return repos.break.active();
   }
@@ -74,6 +74,13 @@ export function createBreakEngine({ repos, audit, execution, autoTrader, logger 
       detail: { sessionId, dispositions: positions.length, closed: closed.length },
     });
     logger.info('break started', { sessionId, positions: positions.length, closed: closed.length });
+    void notifier?.notify({
+      severity: 'warning',
+      category: 'break',
+      title: 'Break active',
+      body: `${positions.length} position(s) dispositioned; ${closed.length} closed. New entries stopped.`,
+      data: { sessionId, closed: closed.length },
+    });
     return status();
   }
 
@@ -96,6 +103,13 @@ export function createBreakEngine({ repos, audit, execution, autoTrader, logger 
     repos.break.end(session.id);
     audit.append({ actor, action: 'break_ended', detail: { sessionId: session.id } });
     logger.info('break ended', { sessionId: session.id });
+    void notifier?.notify({
+      severity: 'info',
+      category: 'break',
+      title: 'Break ended',
+      body: 'AutoTrader stays off until you start it.',
+      data: { sessionId: session.id },
+    });
     return status();
   }
 

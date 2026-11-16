@@ -16,6 +16,7 @@ export function createStrategyRepository(db) {
 
   const listStrategiesStmt = db.prepare('SELECT * FROM strategies ORDER BY id');
 
+  const bySignalStmt = db.prepare('SELECT * FROM signals WHERE id = ?');
   const insertSignalStmt = db.prepare(`
     INSERT OR IGNORE INTO signals (
       ts, bar_ts, strategy_id, version, symbol, market_type, regime, regime_confidence,
@@ -78,6 +79,16 @@ export function createStrategyRepository(db) {
         params: row.params_json ? JSON.parse(row.params_json) : {},
       })),
     insertSignal: (signal) => insertSignalStmt.run(signal),
+    getSignal: (id) => {
+      const row = bySignalStmt.get(id);
+      return row
+        ? {
+            ...row,
+            reasons: row.reasons_json ? JSON.parse(row.reasons_json) : [],
+            features: row.features_json ? JSON.parse(row.features_json) : {},
+          }
+        : null;
+    },
     updateSignalStatus: (id, status) => updateStatusStmt.run(status, id),
     listSignals: ({ limit = 100, strategy = null, symbol = null } = {}) => {
       const rows = strategy

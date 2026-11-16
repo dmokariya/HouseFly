@@ -38,10 +38,14 @@ const backtests = {
   pollTimer: null,
 };
 
-const tradesState = { mode: 'open', rows: [] };
+const tradesState = { mode: 'open', rows: [], from: null, to: null };
 const walletState = { data: null, ledger: [] };
 const edgeState = { data: null, type: 'all', source: 'all' };
 const settingsState = { risk: null, live: null, mode: 'paper' };
+const notificationsState = { list: [], unread: 0 };
+const logsState = { level: 'info', query: '' };
+const charts = { market: null, equity: null };
+const marketState = { resolution: '1h' };
 
 const istClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
@@ -61,6 +65,12 @@ const istDateTime = new Intl.DateTimeFormat('en-GB', {
   second: '2-digit',
   hour12: false,
 });
+
+function chartTimeLabel(time) {
+  const formatted = istDateTime.format(new Date(time * 1000));
+  const timePart = formatted.split(', ')[1] || '';
+  return timePart.slice(0, 5);
+}
 
 function bytes(n) {
   if (!Number.isFinite(n)) return '—';
@@ -204,6 +214,15 @@ function render(status) {
   setText('dbHealth', String(status.data.healthRows));
   setText('dbAudit', String(status.data.auditRows));
 
+  const wallet = status.wallet || {};
+  setText('pfUsd', money(wallet.usd?.equity, '$'));
+  setText('pfInr', money(wallet.inr?.equity, '₹'));
+  setText('pfOpen', String(status.openPositions ?? 0));
+  setText('pfPerpPnl', money(wallet.perpUnrealized, '$'), (wallet.perpUnrealized || 0) >= 0 ? 'pos' : 'neg');
+  setText('pfSpotPnl', money(wallet.spotUnrealized, '₹'), (wallet.spotUnrealized || 0) >= 0 ? 'pos' : 'neg');
+  const idleWallets = (status.idle || []).filter((row) => row.active).map((row) => row.wallet);
+  setText('pfIdle', idleWallets.length ? `ON · ${idleWallets.join(' + ')}` : 'off', idleWallets.length ? 'warn' : 'ok');
+
   const conn = status.connections || {};
   const pub = conn.publicSocket || { state: 'unknown' };
   const priv = conn.privateSocket || { state: 'unknown' };
@@ -222,8 +241,7 @@ function render(status) {
     conn.rate ? `${conn.rate.used} / ${conn.rate.limit}` : '—',
     'small',
   );
-  setText('envLive', status.env.liveTradingFlag ? 'ENABLED' : 'disabled', status.env.liveTradingFlag ? 'bad' : 'ok');
-  const egress = conn.egress;
+  setText('envLive', status.env.liveTradingFlag ? 'ENABLED' : 'disabled', status.env.liveTradingFlag ? 'bad' : 'ok');  const egress = conn.egress;
   setText(
     'envIp',
     `${status.env.expectedEgressIp || 'not set'}${egress?.ip ? ` · observed ${egress.ip}` : ''}`,
@@ -325,6 +343,7 @@ function render(status) {
   setText('sbMode', `Mode ${status.app.mode.toUpperCase()} · Auto ${autoOn ? 'ON' : 'OFF'} · Break ${status.break ? 'ON' : 'OFF'}${(status.idle || []).some((row) => row.active) ? ' · Idle ON' : ''}`);
   setText('sbRisk', `Risk ${status.risk.ok ? '●' : '✕'} ${String(status.risk.actualHash).slice(0, 8)}`, status.risk.ok ? 'ok' : 'bad');
   setText('sbVersion', `v${status.app.version}`);
+  setText('bellCount', String(status.unreadNotifications ?? 0));
 }
 
 async function load({ quiet = false } = {}) {
@@ -399,7 +418,7 @@ function openAckDialog() {
 
 /* ---------- views ---------- */
 function switchView(name) {
-  const target = ['explorer', 'market', 'strategies', 'trades', 'wallet', 'edge', 'settings'].includes(name)
+  const target = ['explorer', 'market', 'strategies', 'trades', 'wallet', 'edge', 'settings', 'logs'].includes(name)
     ? name
     : 'overview';
   for (const button of document.querySelectorAll('.tab')) {
@@ -412,6 +431,7 @@ function switchView(name) {
   $('view-trades').classList.toggle('hidden', target !== 'trades');
   $('view-wallet').classList.toggle('hidden', target !== 'wallet');
   $('view-settings').classList.toggle('hidden', target !== 'settings');
+  $('view-logs').classList.toggle('hidden', target !== 'logs');
   $('view-explorer').classList.toggle('hidden', target !== 'explorer');
   if (target === 'explorer') ensureExplorer().catch((err) => toast(err.message, 'error'));
   if (target === 'market') ensureMarket().catch((err) => toast(err.message, 'error'));
@@ -420,6 +440,7 @@ function switchView(name) {
   if (target === 'trades') loadTrades().catch((err) => toast(err.message, 'error'));
   if (target === 'wallet') loadWallet().catch((err) => toast(err.message, 'error'));
   if (target === 'settings') loadSettings().catch((err) => toast(err.message, 'error'));
+  if (target === 'logs') loadLogs().catch((err) => toast(err.message, 'error'));
   if (location.hash !== `#${target}`) history.replaceState(null, '', `#${target}`);
 }
 
@@ -569,13 +590,28 @@ async function renderMarketDetail(row) {
     detail.appendChild(list);
   }
 
+  const resolutions = document.createElement('div');
+  resolutions.className = 'bt-controls';
+  for (const resolution of ['15m', '1h', '4h', '1d']) {
+    const button = document.createElement('button');
+    button.className = `chip filter${marketState.resolution === resolution ? ' is-active' : ''}`;
+    button.type = 'button';
+    button.textContent = resolution;
+    button.addEventListener('click', () => {
+      marketState.resolution = resolution;
+      renderMarketDetail(row);
+    });
+    resolutions.appendChild(button);
+  }
+  detail.appendChild(resolutions);
+
   const note = document.createElement('p');
   note.className = 'hint';
-  note.textContent = 'Loading recent 1h candles…';
+  note.textContent = 'Loading candles…';
   detail.appendChild(note);
   try {
     const data = await api(
-      `/api/market/candles?symbol=${encodeURIComponent(row.symbol)}&resolution=1h&limit=12`,
+      `/api/market/candles?symbol=${encodeURIComponent(row.symbol)}&resolution=${marketState.resolution}&limit=300`,
     );
     note.remove();
     if (!data.rows.length) {
@@ -585,12 +621,51 @@ async function renderMarketDetail(row) {
       detail.appendChild(empty);
       return;
     }
+    const chartDiv = document.createElement('div');
+    chartDiv.className = 'chart';
+    detail.appendChild(chartDiv);
+    if (window.LightweightCharts) {
+      charts.market?.remove();
+      const chart = window.LightweightCharts.createChart(chartDiv, {
+        height: 300,
+        layout: { background: { color: 'transparent' }, textColor: '#93a0b8' },
+        grid: { vertLines: { color: 'rgba(36,48,73,0.4)' }, horzLines: { color: 'rgba(36,48,73,0.4)' } },
+        localization: {
+          timeFormatter: (time) => istDateTime.format(new Date(time * 1000)),
+        },
+        rightPriceScale: { borderColor: '#243049' },
+        timeScale: {
+          borderColor: '#243049',
+          timeVisible: true,
+          tickMarkFormatter: (time) => chartTimeLabel(time),
+        },
+      });
+      const series = chart.addSeries(window.LightweightCharts.CandlestickSeries, {
+        upColor: '#39c07a',
+        downColor: '#ef5a6a',
+        borderVisible: false,
+        wickUpColor: '#39c07a',
+        wickDownColor: '#ef5a6a',
+      });
+      series.setData(
+        data.rows.map((candle) => ({
+          time: Math.floor(candle.ts / 1000),
+          open: candle.open,
+          high: candle.high,
+          low: candle.low,
+          close: candle.close,
+        })),
+      );
+      chart.timeScale().fitContent();
+      charts.market = chart;
+    }
+
     const table = document.createElement('table');
     table.className = 'candle-table';
     table.innerHTML =
       '<thead><tr><th>Time (IST)</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead>';
     const body = document.createElement('tbody');
-    for (const candle of data.rows) {
+    for (const candle of data.rows.slice(-12)) {
       const tr = document.createElement('tr');
       for (const value of [
         istDateTime.format(new Date(candle.ts)),
@@ -1132,15 +1207,38 @@ async function evaluateEdge() {
 
 /* ---------- Settings and risk ---------- */
 async function loadSettings() {
-  const [risk, live, mode] = await Promise.all([
+  const [risk, live, mode, notificationSettings] = await Promise.all([
     api('/api/risk'),
     api('/api/live/status'),
     api('/api/mode'),
+    api('/api/notifications/settings'),
   ]);
   settingsState.risk = risk.risk;
   settingsState.live = live.live;
   settingsState.mode = mode.mode;
   renderSettings();
+  setText(
+    'webhookStatus',
+    notificationSettings.webhookConfigured
+      ? `configured (${notificationSettings.webhookHost || 'host hidden'})`
+      : 'not configured',
+    'hint',
+  );
+}
+
+async function saveWebhook() {
+  const webhook = $('webhookInput').value.trim();
+  try {
+    await api('/api/notifications/settings', {
+      method: 'POST',
+      body: JSON.stringify({ webhook }),
+    });
+    $('webhookInput').value = '';
+    toast(webhook ? 'Webhook saved.' : 'Webhook cleared.');
+    await loadSettings();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 function renderSettings() {
@@ -1329,6 +1427,172 @@ async function switchMode(mode) {
   }
 }
 
+/* ---------- Notifications ---------- */
+async function loadNotifications() {
+  const data = await api('/api/notifications?limit=100');
+  notificationsState.list = data.notifications;
+  notificationsState.unread = data.unread;
+  setText('bellCount', String(data.unread));
+  return data;
+}
+
+function renderNotificationList() {
+  const list = $('notifyList');
+  list.textContent = '';
+  for (const notification of notificationsState.list) {
+    const li = document.createElement('li');
+    const head = document.createElement('div');
+    head.className = 'n-head';
+    const title = document.createElement('span');
+    title.className = `n-title${notification.read ? '' : ' unread'}`;
+    title.textContent = `${notification.severity.toUpperCase()} · ${notification.title}`;
+    const meta = document.createElement('span');
+    meta.className = 'n-meta';
+    meta.textContent = `${notification.category} · ${istDateTime.format(new Date(notification.ts))}`;
+    head.append(title, meta);
+    li.appendChild(head);
+    if (notification.body) {
+      const body = document.createElement('div');
+      body.className = 'n-body';
+      body.textContent = notification.body;
+      li.appendChild(body);
+    }
+    list.appendChild(li);
+  }
+  if (!notificationsState.list.length) {
+    const li = document.createElement('li');
+    li.textContent = 'No notifications yet.';
+    list.appendChild(li);
+  }
+  setText('notifyUnread', `${notificationsState.unread} unread`);
+}
+
+async function openNotifications() {
+  await loadNotifications();
+  renderNotificationList();
+  $('notifyDialog').showModal();
+}
+
+async function markAllNotificationsRead() {
+  await api('/api/notifications/read', { method: 'POST', body: JSON.stringify({ all: true }) });
+  await loadNotifications();
+  renderNotificationList();
+}
+
+async function sendTestNotification() {
+  const result = await api('/api/notifications/test', { method: 'POST', body: '{}' });
+  toast(result.result?.delivered?.macos?.ok ? 'Test sent (macOS + in-app).' : 'Test added in-app; macOS may be silent.');
+  await loadNotifications();
+  renderNotificationList();
+}
+
+/* ---------- Logs and health ---------- */
+async function loadLogs() {
+  const [statusResponse, healthResponse, logsResponse] = await Promise.all([
+    api('/api/status'),
+    api('/api/health?limit=60'),
+    api(
+      `/api/logs?limit=300&level=${encodeURIComponent(logsState.level)}&q=${encodeURIComponent(logsState.query)}`,
+    ),
+  ]);
+  renderHealth(statusResponse.status, healthResponse.samples);
+  const view = $('logView');
+  view.textContent = logsResponse.lines.length
+    ? logsResponse.lines
+        .map((line) => {
+          const extra = Object.entries(line)
+            .filter(([key]) => !['ts', 'level', 'msg'].includes(key))
+            .map(([key, value]) => `${key}=${typeof value === 'object' ? JSON.stringify(value) : value}`)
+            .join(' ');
+          return `${line.ts} ${String(line.level).toUpperCase().padEnd(5)} ${line.msg}${extra ? ` ${extra}` : ''}`;
+        })
+        .join('\n')
+    : 'No matching log entries.';
+}
+
+function renderHealth(status, samples) {
+  const conn = status.connections || {};
+  const pub = conn.publicSocket || { state: 'unknown' };
+  const priv = conn.privateSocket || { state: 'unknown' };
+  const skew = conn.clock?.skewMs;
+  const chips = $('healthChips');
+  chips.textContent = '';
+  for (const [label, value, ok] of [
+    ['API', 'local', true],
+    ['WS public', pub.state, pub.state === 'open'],
+    ['WS private', priv.state, priv.state === 'open'],
+    ['Clock', skew === null || skew === undefined ? '—' : `${skew}ms`, Math.abs(skew || 0) <= 3000],
+    ['DB', bytes(status.data.dbSizeBytes), status.data.journalMode === 'wal'],
+    ['Engine', status.power.scheduler.running ? 'running' : 'stopped', status.power.scheduler.running],
+    ['Risk', (status.riskState || []).some((row) => row.halted) ? 'halted' : 'ok', !(status.riskState || []).some((row) => row.halted)],
+    ['Live', status.live?.canTrade ? 'armed' : 'closed', false],
+  ]) {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.innerHTML = `${label} <strong>${value}</strong>`;
+    if (!ok) chip.classList.add('mode-active');
+    chips.appendChild(chip);
+  }
+
+  const cards = $('healthCards');
+  cards.textContent = '';
+  const items = [
+    ['API', `local · ${status.server.host}:${status.server.port}`, 'HTTP server'],
+    ['WebSockets', `public ${pub.state} · private ${priv.state}`, `${pub.tickerCount ?? 0} tickers cached`],
+    ['Clock / quota', `${skew === null || skew === undefined ? '—' : `${skew} ms`} · ${conn.rate?.used ?? '—'}/${conn.rate?.limit ?? '—'}`, '5-minute rate window'],
+    ['Database', `${bytes(status.data.dbSizeBytes)} · ${status.data.journalMode}`, `${status.data.healthRows} health samples`],
+    ['Engine', `${status.power.scheduler.running ? 'running' : 'stopped'} · ${status.power.scheduler.tasks.length} tasks`, `uptime ${duration(status.server.uptimeSec)}`],
+    ['Risk / mode', `${(status.riskState || []).some((row) => row.halted) ? 'halted' : 'within limits'} · ${status.app.mode.toUpperCase()}`, status.break ? 'Break active' : 'Break off'],
+  ];
+  for (const [title, value, sub] of items) {
+    const card = document.createElement('article');
+    card.className = 'card';
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    const strong = document.createElement('p');
+    strong.className = 'mono';
+    strong.style.fontSize = '13px';
+    strong.textContent = value;
+    const hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = sub;
+    card.append(heading, strong, hint);
+    cards.appendChild(card);
+  }
+
+  const rows = $('healthRows');
+  rows.textContent = '';
+  for (const sample of samples || []) {
+    const data = sample.data || {};
+    const tr = document.createElement('tr');
+    const connections = data.connections || {};
+    for (const value of [
+      istDateTime.format(new Date(sample.ts)),
+      data.rssMb === undefined ? '—' : String(data.rssMb),
+      data.dbSizeBytes === undefined ? '—' : bytes(data.dbSizeBytes),
+      data.power || '—',
+      data.autoTrader || '—',
+      connections.publicSocket?.state || '—',
+      connections.clock?.skewMs === undefined || connections.clock?.skewMs === null ? '—' : `${connections.clock.skewMs}ms`,
+      connections.rate ? `${connections.rate.used}/${connections.rate.limit}` : '—',
+    ]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.appendChild(td);
+    }
+    rows.appendChild(tr);
+  }
+  if (!(samples || []).length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 8;
+    td.className = 'hint';
+    td.textContent = 'No health samples yet.';
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+}
+
 /* ---------- Trades ---------- */
 function money(value, symbol = '$') {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
@@ -1336,7 +1600,12 @@ function money(value, symbol = '$') {
 }
 
 async function loadTrades() {
-  const data = await api(`/api/positions?status=${tradesState.mode}`);
+  const params = new URLSearchParams({ status: tradesState.mode });
+  if (tradesState.mode === 'closed') {
+    if (tradesState.from) params.set('from', String(tradesState.from));
+    if (tradesState.to) params.set('to', String(tradesState.to));
+  }
+  const data = await api(`/api/positions?${params.toString()}`);
   tradesState.rows = data.positions;
   renderTrades();
   setText(
@@ -1344,6 +1613,115 @@ async function loadTrades() {
     `${tradesState.mode === 'open' ? 'Open' : 'Closed'} ${data.positions.length} · ${istDateTime.format(new Date())} IST`,
     'hint',
   );
+}
+
+function applyTradeFilters() {
+  const parse = (value, endOfDay = false) => {
+    if (!value) return null;
+    const suffix = endOfDay ? 'T23:59:59+05:30' : 'T00:00:00+05:30';
+    return Date.parse(`${value}${suffix}`);
+  };
+  tradesState.from = parse($('tradeFrom').value, false);
+  tradesState.to = parse($('tradeTo').value, true);
+  loadTrades().catch((err) => toast(err.message, 'error'));
+}
+
+function exportTradesCsv() {
+  const params = new URLSearchParams();
+  if (tradesState.from) params.set('from', String(tradesState.from));
+  if (tradesState.to) params.set('to', String(tradesState.to));
+  window.location.href = `/api/trades.csv?${params.toString()}`;
+}
+
+async function openTradeDetails(positionId) {
+  try {
+    const data = await api(`/api/positions/${positionId}`);
+    const position = data.position;
+    const body = $('tradeDialogBody');
+    body.textContent = '';
+    setText(
+      'tradeDialogTitle',
+      `${position.symbol} · ${position.side} · ${position.status.toUpperCase()}`,
+    );
+
+    const facts = document.createElement('div');
+    facts.className = 'detail-grid';
+    const entries = [
+      ['Type', position.market_type],
+      ['Strategy', position.strategy_id || 'manual'],
+      ['Qty', fixed(position.qty, 6)],
+      ['Entry', fixed(position.entry_price)],
+      ['Exit', position.exit_price === null ? '—' : fixed(position.exit_price)],
+      ['Invested', money(position.margin, position.market_type === 'spot' ? '₹' : '$')],
+      ['Notional', money(position.notional, position.market_type === 'spot' ? '₹' : '$')],
+      ['Fees', money((position.fees_entry || 0) + (position.fees_exit || 0), '$')],
+      ['Net P&L', position.net_pnl === null ? '—' : money(position.net_pnl, position.market_type === 'spot' ? '₹' : '$')],
+      ['Duration', position.closed_at ? duration(Math.round((position.closed_at - position.opened_at) / 1000)) : duration(Math.round((Date.now() - position.opened_at) / 1000))],
+      ['Exit reason', position.exit_reason || '—'],
+      ['MFE / MAE', `${fixed(position.mfe_pct, 2)}% / ${fixed(position.mae_pct, 2)}%`],
+    ];
+    for (const [label, value] of entries) {
+      const item = document.createElement('div');
+      const key = document.createElement('span');
+      key.textContent = label;
+      const val = document.createElement('span');
+      val.textContent = value;
+      item.append(key, val);
+      facts.appendChild(item);
+    }
+    body.appendChild(facts);
+
+    const orderTitle = document.createElement('h3');
+    orderTitle.textContent = 'Orders and fills';
+    body.appendChild(orderTitle);
+    if (data.orders.length) {
+      const table = document.createElement('table');
+      table.innerHTML =
+        '<thead><tr><th>Time</th><th>Side</th><th>Qty</th><th>Price</th><th>Fee</th><th>State</th><th>Reason</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const order of data.orders) {
+        const tr = document.createElement('tr');
+        for (const value of [
+          istDateTime.format(new Date(order.ts)),
+          order.side,
+          fixed(order.filled_qty, 4),
+          fixed(order.avg_fill_price),
+          fixed(order.fee, 4),
+          order.state,
+          order.reason || '—',
+        ]) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      body.appendChild(table);
+    } else {
+      const hint = document.createElement('p');
+      hint.className = 'hint';
+      hint.textContent = 'No linked orders for this position.';
+      body.appendChild(hint);
+    }
+
+    if (data.signal) {
+      const signalTitle = document.createElement('h3');
+      signalTitle.textContent = 'Signal features';
+      body.appendChild(signalTitle);
+      const pre = document.createElement('pre');
+      pre.className = 'response';
+      pre.textContent = JSON.stringify(
+        { side: data.signal.side, regime: data.signal.regime, features: data.signal.features },
+        null,
+        2,
+      );
+      body.appendChild(pre);
+    }
+    $('tradeDialog').showModal();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 async function placeManualOrder() {
@@ -1444,13 +1822,18 @@ function renderTrades() {
     if (open && position.manual) {
       row.title = 'Manual control: automated exits disabled';
     }
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('button')) return;
+      openTradeDetails(position.id);
+    });
     if (open) {
       const actionCell = document.createElement('td');
       const close = document.createElement('button');
       close.className = 'btn';
       close.type = 'button';
       close.textContent = 'Close';
-      close.addEventListener('click', async () => {
+      close.addEventListener('click', async (event) => {
+        event.stopPropagation();
         close.disabled = true;
         try {
           await api(`/api/positions/${position.id}/close`, { method: 'POST', body: '{}' });
@@ -1486,6 +1869,66 @@ async function loadWallet() {
   walletState.data = data.wallet;
   walletState.ledger = data.ledger;
   renderWallet();
+  await renderEquityChart();
+}
+
+async function renderEquityChart() {
+  const el = $('equityChart');
+  if (!el || !window.LightweightCharts) return;
+  try {
+    const data = await api('/api/positions?status=closed');
+    const trades = [...data.positions].sort((a, b) => a.closed_at - b.closed_at);
+    if (!trades.length) {
+      el.textContent = 'No closed paper trades yet.';
+      return;
+    }
+    charts.equity?.remove();
+    el.textContent = '';
+    const chart = window.LightweightCharts.createChart(el, {
+      height: 220,
+      layout: { background: { color: 'transparent' }, textColor: '#93a0b8' },
+      grid: { vertLines: { color: 'rgba(36,48,73,0.4)' }, horzLines: { color: 'rgba(36,48,73,0.4)' } },
+      localization: {
+        timeFormatter: (time) => istDateTime.format(new Date(time * 1000)),
+      },
+      rightPriceScale: { borderColor: '#243049' },
+      leftPriceScale: { borderColor: '#243049', visible: true },
+      timeScale: {
+        borderColor: '#243049',
+        timeVisible: true,
+        tickMarkFormatter: (time) => chartTimeLabel(time),
+      },
+    });
+    const perpSeries = chart.addSeries(window.LightweightCharts.LineSeries, {
+      color: '#6cb8e8',
+      lineWidth: 2,
+      priceScaleId: 'left',
+      title: 'Perps USD',
+    });
+    const spotSeries = chart.addSeries(window.LightweightCharts.LineSeries, {
+      color: '#f5b942',
+      lineWidth: 2,
+      priceScaleId: 'right',
+      title: 'Spot INR',
+    });
+    let perp = 0;
+    let spot = 0;
+    const perpPoints = [];
+    const spotPoints = [];
+    for (const trade of trades) {
+      if (trade.market_type === 'perp') perp += trade.net_pnl;
+      else spot += trade.net_pnl;
+      const time = Math.floor(trade.closed_at / 1000);
+      if (trade.market_type === 'perp') perpPoints.push({ time, value: perp });
+      else spotPoints.push({ time, value: spot });
+    }
+    perpSeries.setData(perpPoints);
+    spotSeries.setData(spotPoints);
+    chart.timeScale().fitContent();
+    charts.equity = chart;
+  } catch {
+    el.textContent = 'Equity curve unavailable.';
+  }
 }
 
 function renderWallet() {
@@ -1927,6 +2370,18 @@ function wire() {
 
   $('autoBtn').addEventListener('click', toggleAutoTrader);
   $('breakBtn').addEventListener('click', openBreakFlow);
+  $('bellBtn').addEventListener('click', () => openNotifications().catch((err) => toast(err.message, 'error')));
+  $('notifyTestBtn').addEventListener('click', () => sendTestNotification().catch((err) => toast(err.message, 'error')));
+  $('notifyMarkRead').addEventListener('click', () => markAllNotificationsRead().catch((err) => toast(err.message, 'error')));
+  $('healthRefresh').addEventListener('click', () => loadLogs().catch((err) => toast(err.message, 'error')));
+  $('logRefresh').addEventListener('click', () => {
+    logsState.level = $('logLevel').value;
+    logsState.query = $('logSearch').value.trim();
+    loadLogs().catch((err) => toast(err.message, 'error'));
+  });
+  $('tradeApply').addEventListener('click', applyTradeFilters);
+  $('tradeCsv').addEventListener('click', exportTradesCsv);
+  $('webhookSave').addEventListener('click', saveWebhook);
   $('manualSubmit').addEventListener('click', placeManualOrder);
   $('edEvaluate').addEventListener('click', evaluateEdge);
   $('edSource').addEventListener('change', (event) => {

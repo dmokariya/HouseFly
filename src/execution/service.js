@@ -4,7 +4,7 @@ import { BrokerError } from '../execution/paper-broker.js';
  * Paper execution: sizes signals, respects the approved caps, opens/closes positions and
  * tracks MFE/MAE. No live order path is reachable from here.
  */
-export function createExecutionService({ repos, broker, config, getQuote, connections, logger }) {
+export function createExecutionService({ repos, broker, config, getQuote, connections, logger, notifier = null }) {
   const risk = config.riskLimits;
   let riskCheck = null;
 
@@ -100,6 +100,14 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
         actor,
       });
       connections?.subscribeTickers?.([signal.symbol]);
+      void notifier?.notify({
+        severity: 'info',
+        category: 'trade',
+        title: `${signal.symbol} ${signal.side} opened`,
+        body: `${signal.strategy_id || 'manual'} · qty ${result.position.qty} @ ${result.position.entry_price}`,
+        data: { positionId: result.position.id, strategyId: signal.strategy_id, mode: result.position.mode },
+        dedupeKey: `entry-${result.position.id}`,
+      });
       return { ok: true, ...result, sized };
     } catch (err) {
       if (err instanceof BrokerError) return { ok: false, reason: err.code, error: err.message };
@@ -108,7 +116,16 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
   }
 
   function closePosition(id, reason = 'manual', actor = 'user') {
-    return broker.close(id, { reason, actor });
+    const position = broker.close(id, { reason, actor });
+    void notifier?.notify({
+      severity: position.net_pnl >= 0 ? 'info' : 'warning',
+      category: 'trade',
+      title: `${position.symbol} closed · ${position.net_pnl >= 0 ? '+' : ''}${position.net_pnl.toFixed(2)}`,
+      body: `${reason} · ${position.strategy_id || 'manual'} · ${position.side} ${position.qty}`,
+      data: { positionId: position.id, netPnl: position.net_pnl, reason },
+      dedupeKey: `exit-${position.id}`,
+    });
+    return position;
   }
 
   function manage() {

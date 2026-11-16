@@ -155,6 +155,7 @@ export function createPaperBroker({ db, repos, config, getQuote, logger }) {
     });
 
     const order = repos.orders.get(orderId);
+    repos.orders.setPosition(orderId, positionId);
     const position = repos.positions.get(positionId);
     logger.info('paper order filled', {
       orderId,
@@ -205,6 +206,7 @@ export function createPaperBroker({ db, repos, config, getQuote, logger }) {
       reason,
       strategy_id: position.strategy_id,
       signal_id: null,
+      position_id: position.id,
       intent_json: JSON.stringify({ close: true, reason, actor }),
     });
     repos.orders.addFill(orderId, { qty: position.qty, price, fee, ts: now });

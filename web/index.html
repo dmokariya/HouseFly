@@ -24,6 +24,7 @@
         <span id="clock" class="clock" aria-label="Indian Standard Time">--:--:-- IST</span>
         <button id="autoBtn" class="btn" type="button">AutoTrader OFF</button>
         <button id="breakBtn" class="btn" type="button">Take Break</button>
+        <button id="bellBtn" class="btn" type="button">Alerts <span id="bellCount">0</span></button>
         <button id="refreshBtn" class="btn" type="button">Refresh</button>
         <button id="powerBtn" class="btn power" type="button" disabled>…</button>
       </div>
@@ -39,6 +40,7 @@
       <button class="tab" type="button" data-view="trades">Trades</button>
       <button class="tab" type="button" data-view="wallet">Wallet</button>
       <button class="tab" type="button" data-view="settings">Settings</button>
+      <button class="tab" type="button" data-view="logs">Logs</button>
       <button class="tab" type="button" data-view="explorer">API Explorer</button>
     </nav>
 
@@ -96,6 +98,19 @@
             <div><dt>Node</dt><dd id="srvNode" class="mono small">—</dd></div>
           </dl>
           <p class="hint">Sockets start with Power ON and stop with Power OFF. REST and WebSocket traffic both use the trueIP proxy.</p>
+        </article>
+
+        <article class="card">
+          <h2>Portfolio <span class="tag">paper</span></h2>
+          <dl>
+            <div><dt>USD perps equity</dt><dd id="pfUsd">—</dd></div>
+            <div><dt>INR spot equity</dt><dd id="pfInr">—</dd></div>
+            <div><dt>Open positions</dt><dd id="pfOpen">—</dd></div>
+            <div><dt>Perp unrealized</dt><dd id="pfPerpPnl">—</dd></div>
+            <div><dt>Spot unrealized</dt><dd id="pfSpotPnl">—</dd></div>
+            <div><dt>Idle capital</dt><dd id="pfIdle">—</dd></div>
+          </dl>
+          <p class="hint">Paper wallet only. USD and INR equities are shown separately; no hidden FX conversion.</p>
         </article>
 
         <article class="card wide">
@@ -303,7 +318,13 @@
               <button class="chip filter is-active" type="button" data-trades="open">Running</button>
               <button class="chip filter" type="button" data-trades="closed">History</button>
             </div>
-            <span id="tradesUpdated" class="hint"></span>
+            <div class="market-actions">
+              <input id="tradeFrom" class="bt-input" type="date" aria-label="From date" />
+              <input id="tradeTo" class="bt-input" type="date" aria-label="To date" />
+              <button id="tradeApply" class="btn" type="button">Apply</button>
+              <button id="tradeCsv" class="btn" type="button">Export CSV</button>
+              <span id="tradesUpdated" class="hint"></span>
+            </div>
           </div>
 
           <div class="panel-like">
@@ -360,6 +381,11 @@
               <h2>Coin holdings</h2>
               <ul id="coinList" class="coin-list"></ul>
             </article>
+          </div>
+
+          <div class="panel-like">
+            <h2>Paper P&amp;L curve</h2>
+            <div id="equityChart" class="chart"></div>
           </div>
 
           <div class="panel-like">
@@ -442,8 +468,53 @@
           </div>
 
           <div class="panel-like">
+            <h2>Webhook notifications</h2>
+            <div class="bt-controls">
+              <input id="webhookInput" class="bt-input" type="password" placeholder="https://… (optional)" />
+              <button id="webhookSave" class="btn" type="button">Save webhook</button>
+              <span id="webhookStatus" class="hint"></span>
+            </div>
+            <p class="hint">Optional generic JSON webhook (Telegram/Slack relay). In-app and macOS channels work without it.</p>
+          </div>
+
+          <div class="panel-like">
             <h2>Breaches / resets</h2>
             <ul id="breachRows" class="audit"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-logs" class="view hidden" aria-label="Logs and system health">
+        <div class="strategies">
+          <div class="market-bar">
+            <div class="market-chips" id="healthChips"></div>
+            <div class="market-actions">
+              <button id="healthRefresh" class="btn" type="button">Refresh</button>
+            </div>
+          </div>
+          <div class="wallet-cards" id="healthCards"></div>
+          <div class="panel-like">
+            <h2>Application logs</h2>
+            <div class="bt-controls">
+              <select id="logLevel" class="select" aria-label="Log level">
+                <option value="debug">debug</option>
+                <option value="info" selected>info</option>
+                <option value="warn">warn</option>
+                <option value="error">error</option>
+              </select>
+              <input id="logSearch" class="bt-input" type="text" placeholder="Search logs" />
+              <button id="logRefresh" class="btn" type="button">Load logs</button>
+            </div>
+            <pre id="logView" class="response">Load logs to view entries.</pre>
+          </div>
+          <div class="panel-like">
+            <h2>Health samples</h2>
+            <div class="market-table-wrap short">
+              <table class="market-table small-table">
+                <thead><tr><th>Time</th><th>RSS MB</th><th>DB</th><th>Power</th><th>Auto</th><th>WS</th><th>Clock</th><th>Quota</th></tr></thead>
+                <tbody id="healthRows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -517,8 +588,31 @@
       </form>
     </dialog>
 
+    <dialog id="notifyDialog">
+      <form method="dialog">
+        <h2>Notifications <span id="notifyUnread" class="tag"></span></h2>
+        <ul id="notifyList" class="notify-list"></ul>
+        <div class="dialog-actions">
+          <button id="notifyTestBtn" class="btn" type="button">Send test</button>
+          <button id="notifyMarkRead" class="btn" type="button">Mark all read</button>
+          <button class="btn" value="close" type="submit">Close</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="tradeDialog">
+      <form method="dialog">
+        <h2 id="tradeDialogTitle">Trade details</h2>
+        <div id="tradeDialogBody" class="trade-details"></div>
+        <div class="dialog-actions">
+          <button class="btn" value="close" type="submit">Close</button>
+        </div>
+      </form>
+    </dialog>
+
     <div id="toast" class="toast hidden" role="status"></div>
 
+    <script src="/vendor/lightweight-charts.standalone.production.js"></script>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

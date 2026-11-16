@@ -14,7 +14,7 @@ export class LiveGateError extends Error {
  *   (+ spot fractional sizing verified before spot live).
  * The read-only key and the environment flag keep this closed in normal operation.
  */
-export function createLiveGate({ client, config, appState, audit, logger }) {
+export function createLiveGate({ client, config, appState, audit, logger, notifier = null }) {
   const envFlag = Boolean(config.envSummary?.liveTradingFlag);
 
   function status() {
@@ -80,6 +80,12 @@ export function createLiveGate({ client, config, appState, audit, logger }) {
     }
     appState.set('live_armed', 'on');
     audit.append({ actor, action: 'live_armed', detail: { permission } });
+    void notifier?.notify({
+      severity: 'critical',
+      category: 'live',
+      title: 'Live trading armed',
+      body: 'The live gate is open. Real orders are possible after switching mode to LIVE.',
+    });
     logger.warn('live armed', { actor });
     return status();
   }
@@ -87,6 +93,12 @@ export function createLiveGate({ client, config, appState, audit, logger }) {
   function disarm({ actor = 'user' } = {}) {
     appState.set('live_armed', 'off');
     audit.append({ actor, action: 'live_disarmed' });
+    void notifier?.notify({
+      severity: 'warning',
+      category: 'live',
+      title: 'Live trading disarmed',
+      body: 'New live orders are blocked.',
+    });
     return status();
   }
 
