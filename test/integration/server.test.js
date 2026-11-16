@@ -28,7 +28,7 @@ async function json(base, path, init) {
   return { res, body };
 }
 
-test('cold start: power is OFF, WAL is on, dashboard and assets serve', async (t) => {
+test('cold start: engine starts with the process, WAL is on, dashboard and assets serve', async (t) => {
   const { root, app, base } = await boot();
   t.after(async () => {
     await app.close();
@@ -38,9 +38,10 @@ test('cold start: power is OFF, WAL is on, dashboard and assets serve', async (t
   const { res, body } = await json(base, '/api/status');
   assert.equal(res.status, 200);
   assert.equal(body.ok, true);
-  assert.equal(body.status.power.power, 'off');
+  assert.equal(body.status.power.power, 'on');
   assert.equal(body.status.power.safeMode, false);
-  assert.equal(body.status.power.scheduler.running, false);
+  assert.equal(body.status.power.scheduler.running, true);
+  assert.equal(body.status.autoTrader, 'off');
   assert.equal(body.status.risk.ok, true);
   assert.equal(body.status.data.journalMode, 'wal');
   assert.ok(body.status.data.migrations >= 11);
@@ -53,7 +54,10 @@ test('cold start: power is OFF, WAL is on, dashboard and assets serve', async (t
   assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
   const html = await page.text();
   assert.match(html, /HOUSEFLY/);
-  assert.match(html, /id="powerBtn"/);
+  assert.match(html, /id="autoBadge"/);
+  assert.match(html, /id="runningTradesRows"/);
+  assert.match(html, /id="historyTradesRows"/);
+  assert.doesNotMatch(html, /id="powerBtn"/);
   assert.match(html, /id="checks"/);
 
   const logo = await fetch(`${base}/assets/logo.svg`);
@@ -114,7 +118,7 @@ test('power lifecycle, refresh and audit chain', async (t) => {
   assert.equal(chain.ok, true);
 });
 
-test('restart is idempotent and never auto-resumes Power', async (t) => {
+test('restart auto-starts the engine but never AutoTrader', async (t) => {
   const root = makeTempRoot();
   const first = await bootFrom(root);
   await json(first.base, '/api/power', { method: 'POST', body: JSON.stringify({ action: 'on' }) });
@@ -126,7 +130,8 @@ test('restart is idempotent and never auto-resumes Power', async (t) => {
     removeTempRoot(root);
   });
   const { body } = await json(second.base, '/api/status');
-  assert.equal(body.status.power.power, 'off');
+  assert.equal(body.status.power.power, 'on');
+  assert.equal(body.status.autoTrader, 'off');
   assert.ok(body.status.data.migrations >= 11);
   const bootRows = second.app.context.db
     .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'app_boot'")
@@ -185,4 +190,30 @@ test('Power OFF is blocked with open positions until acknowledged', async (t) =>
     .prepare("SELECT detail_json FROM audit_log WHERE action = 'power_off' ORDER BY id DESC LIMIT 1")
     .get();
   assert.equal(JSON.parse(lastPowerOff.detail_json).acknowledgeProtectiveOrders, true);
+});
+
+test('closed trade history honours the date range', async (t) => {
+  const { root, app, base } = await boot();
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+  const insert = app.context.db.prepare(`
+    INSERT INTO positions (mode, market_type, symbol, status, opened_at, closed_at, net_pnl)
+    VALUES ('paper','perp',?,'closed',?,?,?)
+  `);
+  const day = 86_400_000;
+  const start = Date.parse('2026-01-01T00:00:00Z');
+  insert.run('OLDUSD', start, start + day, 1);
+  insert.run('NEWUSD', start + 10 * day, start + 11 * day, 2);
+
+  const from = start + 5 * day;
+  const to = start + 20 * day;
+  const { res, body } = await json(
+    base,
+    `/api/positions?status=closed&from=${from}&to=${to}`,
+  );
+  assert.equal(res.status, 200);
+  assert.equal(body.positions.length, 1);
+  assert.equal(body.positions[0].symbol, 'NEWUSD');
 });

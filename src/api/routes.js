@@ -400,7 +400,12 @@ export function createApiRouter(context) {
       if (req.method === 'GET' && url.pathname === '/api/positions') {
         const status = url.searchParams.get('status') || 'open';
         if (status === 'closed') {
-          return sendJson(res, 200, { ok: true, positions: repos.positions.closed(200) });
+          const from = Number(url.searchParams.get('from') || 0);
+          const to = Number(url.searchParams.get('to') || Date.now());
+          return sendJson(res, 200, {
+            ok: true,
+            positions: repos.positions.closedRange(from, to, 2000),
+          });
         }
         return sendJson(res, 200, { ok: true, positions: context.execution.openPositionsView() });
       }

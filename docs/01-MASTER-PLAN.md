@@ -39,7 +39,7 @@ record.
   arming.
 - Validation: **1 year of 15m + 1h** for top 30 perps + all 4 spot pairs.
 - Manual control during Break is **close-only**.
-- Power OFF with open positions is **blocked until closed or acknowledged**.
+- Open positions survive a PowerStation restart and are recovered; **nothing auto-flattens**.
 - **Delta first-party** `FUNDING:`/`MARK:`/`OI:` history; L2/spread modelled.
 - Spot TDS is **not modelled**; warning shown.
 
@@ -149,17 +149,16 @@ Full inventory and caveats: [02-DELTA-API.md](02-DELTA-API.md).
 
 ## 4. Process and control model
 
-There are four distinct controls. They must never be confused in the UI or code.
+There are three user controls. They must never be confused in the UI or code.
 
-**Naming:** the in-app control historically called “Power” is the **background Engine**. It
-starts/stops timers, sockets, market sync and strategy evaluation. It never starts or stops
-the OS process. **Only PowerStation** starts/stops the app process (`RunAtLoad=false`,
+**There is no in-app Engine button.** Starting the process through PowerStation starts all
+background work (timers, sockets, market sync, strategy evaluation); stopping the process
+stops everything. **Only PowerStation** starts/stops the app process (`RunAtLoad=false`,
 `KeepAlive=false`; PowerStation bootstrap/bootout).
 
 | Control | What it starts/stops | What still runs |
 |---------|----------------------|-----------------|
 | **PowerStation** | The HouseFly server process (port 5001) | Nothing. Dashboard is unavailable. |
-| **In-app Power** | All background workers: WebSockets, market sync, regime loop, strategy evaluation, universe refresh, learning metrics, backtests | HTTP server and dashboard only. No timers, no WS, no data fetching. |
 | **AutoTrader** | New-entry decision/execution loop | Data feeds, regime classification, shadow/paper evaluation, position management. |
 | **Take Break** | New entries and market scanning for opportunities | Position management according to each position's approved disposition. |
 
@@ -200,7 +199,8 @@ On every server start:
 2. Run database migrations; verify integrity.
 3. Verify risk-limit file hash against the approved version. If tampered and not approved,
    start in **SAFE MODE**: dashboard available, Power forced OFF, red banner, audit entry.
-4. Restore `app_state`. Default is Power OFF, AutoTrader OFF, current mode Paper.
+4. Restore `app_state`. The process starts with background work ON; AutoTrader stays OFF and
+the mode returns to Paper unless it was already Paper.
 5. Reconcile with Delta if a key is configured:
    - active orders, order history, positions, balances, fills;
    - match local orders by `client_order_id` and exchange order id;

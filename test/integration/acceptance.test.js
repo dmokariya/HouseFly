@@ -159,7 +159,7 @@ test('acceptance: paper day, breach, Break, backup/drill and crash recovery', as
     await ctx.logger.close();
     removeTempRoot(root);
   });
-  assert.equal(recovered.power.snapshot().power, 'off');
+  assert.equal(recovered.power.snapshot().power, 'on');
   assert.equal(recovered.repos.positions.openCount(), 1);
   const recoveredPosition = recovered.repos.positions.get(survivor.position.id);
   assert.equal(recoveredPosition.status, 'open');

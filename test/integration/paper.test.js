@@ -231,6 +231,7 @@ test('Power OFF is blocked while a paper position is open', (t) => {
 
 test('AutoTrader refuses to start while Power is OFF or Break is active', (t) => {
   const { ctx } = bootPaper(t);
+  ctx.power.off({ actor: 'test' });
   assert.throws(() => ctx.autoTrader.start(), (err) => err.code === 'POWER_OFF');
   ctx.power.on({ actor: 'test' });
   assert.equal(ctx.autoTrader.start().autoTrader, 'on');

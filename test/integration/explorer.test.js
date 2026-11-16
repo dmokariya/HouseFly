@@ -212,12 +212,18 @@ test('wallet, positions, AutoTrader and Break APIs are wired', async (t) => {
   const positions = await json(base, '/api/positions');
   assert.deepEqual(positions.body.positions, []);
 
-  const autoOff = await json(base, '/api/autotrader', {
+  const autoOn = await json(base, '/api/autotrader', {
     method: 'POST',
     body: JSON.stringify({ action: 'start' }),
   });
-  assert.equal(autoOff.res.status, 409);
-  assert.equal(autoOff.body.error, 'POWER_OFF');
+  assert.equal(autoOn.res.status, 200);
+  assert.equal(autoOn.body.autoTrader, 'on');
+  const autoStop = await json(base, '/api/autotrader', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'stop' }),
+  });
+  assert.equal(autoStop.res.status, 200);
+  assert.equal(autoStop.body.autoTrader, 'off');
 
   const breakStart = await json(base, '/api/break/start', {
     method: 'POST',

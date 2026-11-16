@@ -281,6 +281,16 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   });
 
   power.boot();
+  // PowerStation owns the process lifecycle. Starting the process therefore starts the
+  // background engine; stopping the process stops everything. There is no in-app
+  // Engine button. SAFE MODE still keeps background work stopped.
+  if (!safeMode) {
+    try {
+      power.on({ actor: 'boot' });
+    } catch (err) {
+      logger.error('engine autostart failed', { error: err.message });
+    }
+  }
 
   logger.info('HouseFly ready', {
     version: readVersion(rootDir),

@@ -39,7 +39,7 @@ const backtests = {
   pollTimer: null,
 };
 
-const tradesState = { mode: 'open', rows: [], from: null, to: null };
+const tradesState = { open: [], closed: [], from: null, to: null };
 const walletState = { data: null, ledger: [] };
 const edgeState = { data: null, type: 'all', source: 'all' };
 const settingsState = { risk: null, live: null, mode: 'paper' };
@@ -164,18 +164,18 @@ function render(status) {
   if (status.ui?.refreshMs) ui.refreshMs = status.ui.refreshMs;
 
   const p = status.power;
-  const powerBtn = $('powerBtn');
-  powerBtn.disabled = p.safeMode;
-  powerBtn.textContent = p.power === 'on' ? 'ENGINE OFF' : 'ENGINE ON';
-  powerBtn.className = `btn power ${p.power === 'on' ? 'is-on' : 'is-off'}`;
-  powerBtn.title = p.safeMode ? 'Blocked by SAFE MODE' : 'Starts/stops all background work only; PowerStation controls the app process';
-
   setText('powerState', p.power.toUpperCase(), p.power === 'on' ? 'ok' : '');
   const autoOn = status.autoTrader === 'on';
   setText('autoTraderState', autoOn ? 'ON' : 'OFF', autoOn ? 'ok' : '');
+  const autoBadge = $('autoBadge');
+  if (autoBadge) {
+    autoBadge.textContent = autoOn ? 'AUTOTRADER ON' : 'AUTOTRADER OFF';
+    autoBadge.className = `badge ${autoOn ? 'badge-auto-on' : 'badge-auto-off'}`;
+  }
+  setText('tradeAutoState', autoOn ? 'ON' : 'OFF', autoOn ? 'ok' : '');
   const autoBtn = $('autoBtn');
   if (autoBtn) {
-    autoBtn.textContent = autoOn ? 'AutoTrader ON' : 'AutoTrader OFF';
+    autoBtn.textContent = autoOn ? 'Stop AutoTrader' : 'Start AutoTrader';
     autoBtn.className = `btn${autoOn ? ' auto-on' : ''}`;
     autoBtn.disabled = p.power !== 'on' && !autoOn;
   }
@@ -393,36 +393,6 @@ async function loadAudit() {
   } catch {
     /* supplementary */
   }
-}
-
-async function setPower(action, acknowledgeProtectiveOrders = false) {
-  const btn = $('powerBtn');
-  btn.disabled = true;
-  try {
-    const body = { action };
-    if (acknowledgeProtectiveOrders) body.acknowledgeProtectiveOrders = true;
-    await api('/api/power', { method: 'POST', body: JSON.stringify(body) });
-    toast(action === 'on' ? 'Engine ON — background tasks and sockets started.' : 'Engine OFF — background tasks and sockets stopped. The app process is unchanged.');
-  } catch (err) {
-    if (err.code === 'POSITIONS_OPEN' && action === 'off') {
-      openAckDialog();
-      return;
-    }
-    toast(err.message, 'error');
-  } finally {
-    btn.disabled = false;
-    await load({ quiet: true });
-  }
-}
-
-function openAckDialog() {
-  const dialog = $('ackDialog');
-  const input = $('ackInput');
-  const confirm = $('ackConfirm');
-  input.value = '';
-  confirm.disabled = true;
-  dialog.showModal();
-  input.focus();
 }
 
 /* ---------- views ---------- */
@@ -2163,17 +2133,23 @@ function money(value, symbol = '$') {
 }
 
 async function loadTrades() {
-  const params = new URLSearchParams({ status: tradesState.mode });
-  if (tradesState.mode === 'closed') {
-    if (tradesState.from) params.set('from', String(tradesState.from));
-    if (tradesState.to) params.set('to', String(tradesState.to));
-  }
-  const data = await api(`/api/positions?${params.toString()}`);
-  tradesState.rows = data.positions;
+  const closedParams = new URLSearchParams({ status: 'closed' });
+  if (tradesState.from) closedParams.set('from', String(tradesState.from));
+  if (tradesState.to) closedParams.set('to', String(tradesState.to));
+  const [openData, closedData] = await Promise.all([
+    api('/api/positions?status=open'),
+    api(`/api/positions?${closedParams.toString()}`),
+  ]);
+  tradesState.open = openData.positions;
+  tradesState.closed = closedData.positions;
   renderTrades();
+  setText('runningCount', String(tradesState.open.length));
+  setText('historyCount', String(tradesState.closed.length));
+  const autoOn = ui.data?.autoTrader === 'on';
+  setText('tradeAutoState', autoOn ? 'ON' : 'OFF', autoOn ? 'ok' : '');
   setText(
     'tradesUpdated',
-    `${tradesState.mode === 'open' ? 'Open' : 'Closed'} ${data.positions.length} · ${istDateTime.format(new Date())} IST`,
+    `Running ${tradesState.open.length} · History ${tradesState.closed.length} · ${istDateTime.format(new Date())} IST`,
     'hint',
   );
 }
@@ -2367,15 +2343,8 @@ async function placeManualOrder() {
   }
 }
 
-function renderTrades() {
-  const head = $('tradesHead');
-  const body = $('tradesRows');
+function renderTradeHead(head, columns) {
   head.textContent = '';
-  body.textContent = '';
-  const open = tradesState.mode === 'open';
-  const columns = open
-    ? ['Symbol', 'Type', 'Strategy', 'Side', 'Qty', 'Entry', 'Mark', 'Invested', 'Notional', 'P&L', 'ROI %', 'MFE %', 'MAE %', 'Stop', 'Target', 'Liq', 'Age', 'Mode', '']
-    : ['Entry', 'Exit', 'Duration', 'Symbol', 'Type', 'Strategy', 'Side', 'Qty', 'Entry', 'Exit', 'Fees', 'Net P&L', 'ROI %', 'Reason', 'Mode'];
   const tr = document.createElement('tr');
   for (const label of columns) {
     const th = document.createElement('th');
@@ -2383,99 +2352,132 @@ function renderTrades() {
     tr.appendChild(th);
   }
   head.appendChild(tr);
+}
 
-  for (const position of tradesState.rows) {
+function renderRunningTrades() {
+  const head = $('runningTradesHead');
+  const body = $('runningTradesRows');
+  const columns = ['Symbol', 'Type', 'Strategy', 'Side', 'Qty', 'Entry', 'Mark', 'Invested', 'Notional', 'P&L', 'ROI %', 'MFE %', 'MAE %', 'Stop', 'Target', 'Liq', 'Age', 'Mode', 'Action'];
+  renderTradeHead(head, columns);
+  body.textContent = '';
+  for (const position of tradesState.open) {
     const row = document.createElement('tr');
-    const cells = open
-      ? [
-          position.symbol,
-          position.market_type,
-          position.strategy_id || '—',
-          position.side,
-          fixed(position.qty, 4),
-          fixed(position.entry_price),
-          fixed(position.mark),
-          money(position.margin, '$'),
-          money(position.notional, position.market_type === 'spot' ? '₹' : '$'),
-          money(position.unrealized_pnl, position.market_type === 'spot' ? '₹' : '$'),
-          fixed(position.roi_pct, 2),
-          fixed(position.mfe_pct, 2),
-          fixed(position.mae_pct, 2),
-          fixed(position.stop),
-          position.target === null ? '—' : fixed(position.target),
-          position.liquidation === null ? '—' : fixed(position.liquidation),
-          duration(position.age_seconds),
-          position.mode,
-          '',
-        ]
-      : [
-          istDateTime.format(new Date(position.opened_at)),
-          position.closed_at ? istDateTime.format(new Date(position.closed_at)) : '—',
-          duration(Math.round(((position.closed_at || Date.now()) - position.opened_at) / 1000)),
-          position.symbol,
-          position.market_type,
-          position.strategy_id || '—',
-          position.side,
-          fixed(position.qty, 4),
-          fixed(position.entry_price),
-          fixed(position.exit_price),
-          money((position.fees_entry || 0) + (position.fees_exit || 0), '$'),
-          money(position.net_pnl, position.market_type === 'spot' ? '₹' : '$'),
-          position.margin ? fixed((position.net_pnl / position.margin) * 100, 2) : '—',
-          position.exit_reason || '—',
-          position.mode,
-        ];
+    const cells = [
+      position.symbol,
+      position.market_type,
+      position.strategy_id || '—',
+      position.side,
+      fixed(position.qty, 4),
+      fixed(position.entry_price),
+      fixed(position.mark),
+      money(position.margin, '$'),
+      money(position.notional, position.market_type === 'spot' ? '₹' : '$'),
+      money(position.unrealized_pnl, position.market_type === 'spot' ? '₹' : '$'),
+      fixed(position.roi_pct, 2),
+      fixed(position.mfe_pct, 2),
+      fixed(position.mae_pct, 2),
+      fixed(position.stop),
+      position.target === null ? '—' : fixed(position.target),
+      position.liquidation === null ? '—' : fixed(position.liquidation),
+      duration(position.age_seconds),
+      position.mode,
+    ];
     cells.forEach((value, index) => {
       const td = document.createElement('td');
       td.textContent = value;
-      if ((open && index === 9) || (!open && index === 11)) {
-        td.className = Number(position[open ? 'unrealized_pnl' : 'net_pnl']) >= 0 ? 'pos' : 'neg';
-      }
-      if (open && index === 3) td.className = position.side === 'long' ? 'pos' : 'neg';
+      if (index === 9) td.className = Number(position.unrealized_pnl) >= 0 ? 'pos' : 'neg';
+      if (index === 3) td.className = position.side === 'long' ? 'pos' : 'neg';
       row.appendChild(td);
     });
-    if (open && position.manual) {
-      row.title = 'Manual control: automated exits disabled';
-    }
+    if (position.manual) row.title = 'Manual control: automated exits disabled';
     row.addEventListener('click', (event) => {
       if (event.target.closest('button')) return;
       openTradeDetails(position.id);
     });
-    if (open) {
-      const actionCell = document.createElement('td');
-      const close = document.createElement('button');
-      close.className = 'btn';
-      close.type = 'button';
-      close.textContent = 'Close';
-      close.addEventListener('click', async (event) => {
-        event.stopPropagation();
-        close.disabled = true;
-        try {
-          await api(`/api/positions/${position.id}/close`, { method: 'POST', body: '{}' });
-          toast(`Closed ${position.symbol}.`);
-          await loadTrades();
-          await load({ quiet: true });
-        } catch (err) {
-          toast(err.message, 'error');
-          close.disabled = false;
-        }
-      });
-      actionCell.appendChild(close);
-      row.appendChild(actionCell);
-    }
+    const actionCell = document.createElement('td');
+    const close = document.createElement('button');
+    close.className = 'btn';
+    close.type = 'button';
+    close.textContent = 'Close';
+    close.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      close.disabled = true;
+      try {
+        await api(`/api/positions/${position.id}/close`, { method: 'POST', body: '{}' });
+        toast(`Closed ${position.symbol}.`);
+        await loadTrades();
+        await load({ quiet: true });
+      } catch (err) {
+        toast(err.message, 'error');
+        close.disabled = false;
+      }
+    });
+    actionCell.appendChild(close);
+    row.appendChild(actionCell);
     body.appendChild(row);
   }
-  if (!tradesState.rows.length) {
+  if (!tradesState.open.length) {
     const empty = document.createElement('tr');
     const td = document.createElement('td');
     td.colSpan = columns.length;
     td.className = 'hint';
-    td.textContent = open
-      ? 'No open paper positions. Start AutoTrader or place a paper trade from a signal.'
-      : 'No closed paper trades yet.';
+    td.textContent = ui.data?.autoTrader === 'on'
+      ? 'No running paper trades. AutoTrader is ON and waiting for an eligible signal.'
+      : 'No running paper trades. Start AutoTrader or place a manual paper order.';
     empty.appendChild(td);
     body.appendChild(empty);
   }
+}
+
+function renderHistoryTrades() {
+  const head = $('historyTradesHead');
+  const body = $('historyTradesRows');
+  const columns = ['Entry', 'Exit', 'Duration', 'Symbol', 'Type', 'Strategy', 'Side', 'Qty', 'Entry', 'Exit', 'Fees', 'Net P&L', 'ROI %', 'Reason', 'Mode'];
+  renderTradeHead(head, columns);
+  body.textContent = '';
+  for (const position of tradesState.closed) {
+    const row = document.createElement('tr');
+    const cells = [
+      istDateTime.format(new Date(position.opened_at)),
+      position.closed_at ? istDateTime.format(new Date(position.closed_at)) : '—',
+      duration(Math.round(((position.closed_at || Date.now()) - position.opened_at) / 1000)),
+      position.symbol,
+      position.market_type,
+      position.strategy_id || '—',
+      position.side,
+      fixed(position.qty, 4),
+      fixed(position.entry_price),
+      fixed(position.exit_price),
+      money((position.fees_entry || 0) + (position.fees_exit || 0), '$'),
+      money(position.net_pnl, position.market_type === 'spot' ? '₹' : '$'),
+      position.margin ? fixed((position.net_pnl / position.margin) * 100, 2) : '—',
+      position.exit_reason || '—',
+      position.mode,
+    ];
+    cells.forEach((value, index) => {
+      const td = document.createElement('td');
+      td.textContent = value;
+      if (index === 11) td.className = Number(position.net_pnl) >= 0 ? 'pos' : 'neg';
+      if (index === 6) td.className = position.side === 'long' ? 'pos' : 'neg';
+      row.appendChild(td);
+    });
+    row.addEventListener('click', () => openTradeDetails(position.id));
+    body.appendChild(row);
+  }
+  if (!tradesState.closed.length) {
+    const empty = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = columns.length;
+    td.className = 'hint';
+    td.textContent = 'No closed paper trades in this date range.';
+    empty.appendChild(td);
+    body.appendChild(empty);
+  }
+}
+
+function renderTrades() {
+  renderRunningTrades();
+  renderHistoryTrades();
 }
 
 /* ---------- Wallet ---------- */
@@ -2923,16 +2925,6 @@ async function fetchEndpoint(endpoint) {
 
 /* ---------- wiring ---------- */
 function wire() {
-  $('powerBtn').addEventListener('click', () => {
-    const status = ui.data;
-    if (!status) return;
-    if (status.power.safeMode) {
-      toast('SAFE MODE blocks Engine ON. Review the risk-limit hash first.', 'error');
-      return;
-    }
-    setPower(status.power.power === 'on' ? 'off' : 'on');
-  });
-
   $('refreshBtn').addEventListener('click', async () => {
     const btn = $('refreshBtn');
     btn.disabled = true;
@@ -2944,16 +2936,6 @@ function wire() {
       toast(err.message, 'error');
     } finally {
       btn.disabled = false;
-    }
-  });
-
-  $('ackInput').addEventListener('input', (event) => {
-    $('ackConfirm').disabled = event.target.value.trim() !== 'ACKNOWLEDGE';
-  });
-
-  $('ackDialog').addEventListener('close', (event) => {
-    if (event.target.returnValue === 'confirm') {
-      setPower('off', true);
     }
   });
 
@@ -2970,16 +2952,6 @@ function wire() {
         peer.classList.toggle('is-active', peer === button);
       }
       renderMarket();
-    });
-  }
-
-  for (const button of document.querySelectorAll('.filter[data-trades]')) {
-    button.addEventListener('click', () => {
-      tradesState.mode = button.dataset.trades;
-      for (const peer of document.querySelectorAll('.filter[data-trades]')) {
-        peer.classList.toggle('is-active', peer === button);
-      }
-      loadTrades().catch((err) => toast(err.message, 'error'));
     });
   }
 

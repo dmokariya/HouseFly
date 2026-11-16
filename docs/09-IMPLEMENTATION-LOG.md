@@ -15,9 +15,9 @@ updated at the same time.
 | Area | Files | What it does |
 |------|-------|--------------|
 | Server | `src/server.js`, `src/api/routes.js`, `src/api/static.js` | HTTP on `127.0.0.1:5001`, loopback/Host/Origin guards, CSP, static assets, JSON API (`/api/status`, `/api/power`, `/api/refresh`, `/api/audit`, `/api/health`) |
-| Startup | `src/bootstrap.js` | config → logger → DB → migrations → integrity → risk hash → repositories → scheduler (stopped) → Power OFF |
+| Startup | `src/bootstrap.js` | config → logger → DB → migrations → integrity → risk hash → repositories → scheduler → engine ON (SAFE MODE stays off) |
 | Config | `src/config.js`, `config/app.json`, `config/risk-limits.json`, `config/risk-limits.approved.json` | validation, `.env` reader, sha256 approval check |
-| Power | `src/engine/power.js`, `src/engine/scheduler.js` | Power ON/OFF state machine; timers exist only while ON; Power OFF blocked with open positions unless typed acknowledgement; always boots OFF |
+| Engine | `src/engine/power.js`, `src/engine/scheduler.js` | background-work state machine; follows the process lifecycle (no in-app button). AutoTrader still starts OFF |
 | Health | `src/engine/health.js` | real samples: memory, DB size/counts, scheduler, power, risk hash, uptime |
 | DB | `src/db/*`, `src/db/migrations/001_init.sql` | better-sqlite3, WAL, numbered migrations with hashes, app_state/settings/audit/system_health/events/positions |
 | Audit | `src/db/repositories/audit.js` | append-only hash chain; `verifyChain()` |
@@ -35,14 +35,14 @@ updated at the same time.
   Power OFF after reboot, risk hash verified, audit history preserved.
 - SAFE MODE: appending one byte to `config/risk-limits.json` produces
   `risk_hash_mismatch`, forces Power OFF and rejects Power ON with `SAFE_MODE` (`409`).
-- Restart: migrations stay at 1, no duplicate schema, Power never auto-resumes.
+- Restart: migrations stay at 1, no duplicate schema; background work resumes with the process and AutoTrader stays OFF.
 - Headless screenshot captured at `/tmp/housefly-m1.png` for visual review.
 
 ### Decisions taken during implementation
 
-- **Power always boots OFF**, even though `app_state` is persisted. This is stricter than a
-  literal reading of "restore app_state" and prevents a crash/restart from resuming
-  trading; the UI shows the boot policy as a passing check.
+- **Background work follows the process lifecycle.** PowerStation is the only on/off
+  control. A restart resumes data/strategy work but never resumes AutoTrader, so no new
+  entries occur silently.
 - **Allocation means notional exposure** (≤90% of wallet equity), per the approved text;
   the 10× leverage cap remains a per-position ceiling (see the clarification in the chat).
 - **`.env` is optional at M1.** Missing keys are reported as `not configured`; paper mode
@@ -699,3 +699,21 @@ would restart a crashed process by itself. It has been reverted:
   S02 +3.81 / −9.01; S14 −1.76 / +3.13 with 40% fold stability, adjusted p = 1.0.
   This is useful negative evidence: the wider grid did not produce a promotable edge.
 - No strategy version, risk limit or promotion state was changed by the optimizer.
+
+---
+
+## Trades and status clarity (2026-11-16)
+
+- **Removed the in-app Engine button.** PowerStation is the only on/off control. Starting
+  the process starts background data/strategy work; stopping it stops everything. The
+  overview still shows a read-only Engine status, and SAFE MODE keeps work stopped.
+- **AutoTrader is explicit:** a green `AUTOTRADER ON` / neutral `AUTOTRADER OFF` badge in
+  the header, a `Start AutoTrader` / `Stop AutoTrader` action button, a Trades-tab chip, the
+  Overview row and the bottom status bar all read from the same state.
+- **Trades tab shows both sets at once:** a Running trades table and a Trade history table.
+  Running rows expose mark price, unrealized P&L, ROI, MFE/MAE, stop/target/liquidation,
+  age and a Close button. History rows expose entry/exit, duration, fees, net P&L, ROI,
+  exit reason and mode.
+- **History date filters now work server-side** (`/api/positions?status=closed&from&to`);
+  previously the route ignored the range and returned the latest 200 closes.
+- Tests updated for process-lifecycle boot and the new views. **125/125 pass.**

@@ -21,12 +21,12 @@
       </div>
       <div class="controls">
         <span id="modeBadge" class="badge badge-paper">PAPER</span>
+        <span id="autoBadge" class="badge badge-auto-off">AUTOTRADER OFF</span>
         <span id="clock" class="clock" aria-label="Indian Standard Time">--:--:-- IST</span>
-        <button id="autoBtn" class="btn" type="button">AutoTrader OFF</button>
+        <button id="autoBtn" class="btn" type="button">Start AutoTrader</button>
         <button id="breakBtn" class="btn" type="button">Take Break</button>
         <button id="bellBtn" class="btn" type="button">Alerts <span id="bellCount">0</span></button>
         <button id="refreshBtn" class="btn" type="button">Refresh</button>
-        <button id="powerBtn" class="btn power" type="button" disabled>…</button>
       </div>
     </header>
 
@@ -332,15 +332,16 @@
       <section id="view-trades" class="view hidden" aria-label="Running and historical trades">
         <div class="strategies">
           <div class="market-bar">
-            <div class="market-filters">
-              <button class="chip filter is-active" type="button" data-trades="open">Running</button>
-              <button class="chip filter" type="button" data-trades="closed">History</button>
+            <div class="market-chips">
+              <span class="chip">Running <strong id="runningCount">0</strong></span>
+              <span class="chip">History <strong id="historyCount">0</strong></span>
+              <span class="chip">AutoTrader <strong id="tradeAutoState">—</strong></span>
             </div>
             <div class="market-actions">
               <input id="tradeFrom" class="bt-input" type="date" aria-label="From date" />
               <input id="tradeTo" class="bt-input" type="date" aria-label="To date" />
               <button id="tradeApply" class="btn" type="button">Apply</button>
-              <button id="tradeCsv" class="btn" type="button">Export CSV</button>
+              <button id="tradeCsv" class="btn" type="button">Export history CSV</button>
               <span id="tradesUpdated" class="hint"></span>
             </div>
           </div>
@@ -363,11 +364,24 @@
               Edge Scores.
             </p>
           </div>
-          <div class="market-table-wrap">
-            <table class="market-table small-table">
-              <thead id="tradesHead"></thead>
-              <tbody id="tradesRows"></tbody>
-            </table>
+          <div class="panel-like">
+            <h2>Running trades <span class="tag">open</span></h2>
+            <div class="market-table-wrap">
+              <table class="market-table small-table">
+                <thead id="runningTradesHead"></thead>
+                <tbody id="runningTradesRows"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-like">
+            <h2>Trade history <span class="tag">closed</span></h2>
+            <div class="market-table-wrap">
+              <table class="market-table small-table">
+                <thead id="historyTradesHead"></thead>
+                <tbody id="historyTradesRows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -593,24 +607,6 @@
       <span id="sbHealth">Health —</span>
       <span id="sbVersion">v—</span>
     </footer>
-
-    <dialog id="ackDialog">
-      <form method="dialog">
-        <h2>Positions are open</h2>
-        <p class="dialog-copy">
-          Engine OFF stops all local management. Exchange-side protective orders remain, but
-          HouseFly will no longer trail, exit or reconcile positions.
-        </p>
-        <p class="dialog-copy">Type <strong>ACKNOWLEDGE</strong> to confirm you accept this.</p>
-        <input id="ackInput" type="text" autocomplete="off" spellcheck="false" />
-        <div class="dialog-actions">
-          <button class="btn" value="cancel" type="submit">Cancel</button>
-          <button id="ackConfirm" class="btn danger" value="confirm" type="submit" disabled>
-            Engine OFF anyway
-          </button>
-        </div>
-      </form>
-    </dialog>
 
     <dialog id="breakDialog">
       <form method="dialog">

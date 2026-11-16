@@ -310,7 +310,7 @@ actions available.
 **Status: COMPLETE (2026-11-16).** Evidence in
 [09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
 acceptance test covers paper day, breach, Break, backup/drill and crash recovery; real
-`kill -9` left the process stopped (no auto-restart), PowerStation start recovered a position and booted Power OFF; stale quotes rejected;
+`kill -9` left the process stopped (no auto-restart), PowerStation start recovered a position and resumed background work with AutoTrader OFF; stale quotes rejected;
 placeholder audit clean; feature register has no Planned or Implemented rows (F64 was later
 upgraded to Verified once the funding unit was proven).
 
@@ -323,8 +323,12 @@ upgraded to Verified once the funding unit was proven).
 - Ticked at M11 acceptance (2026-11-16) and re-checked after the funding/universe follow-up. Documented caveats: live orders are unavailable with the read-only key and were verified only against a mock exchange; spot TDS is not modelled; Google Drive sync is external. Funding is now included (percent per interval).
 
 - [x] App starts via PowerStation at `http://127.0.0.1:5001`; stop removes all processes.
-- [x] Power OFF leaves dashboard usable and starts no timers/WS/workers.
-- [x] Power ON starts data/strategy processes; AutoTrader only controls new entries.
+- [x] Starting the process starts data/strategy workers; AutoTrader only controls new entries.
+- [x] No in-app Engine/Power button exists; only PowerStation starts or stops the app.
+- [x] AutoTrader ON/OFF is explicit in the header badge, action button, Trades chip,
+      Overview and status bar.
+- [x] Trades tab shows running positions and closed history simultaneously, with working
+      date-range filtering and CSV export.
 - [x] Break blocks new entries and requires an action for every open position.
 - [x] Continue Managing keeps SL/TP/exit rules active; Exit Now verifies close; Manual is
       close-only and clearly labelled.
@@ -405,7 +409,7 @@ verification) at each milestone; M1 is reflected below.
 |----|---------|--------|----|--------|-------|
 | F01 | Local server on 5001, 127.0.0.1 only | server | shell | Verified | M1 |
 | F02 | PowerStation launchd integration | launchd/scripts | Settings | Verified | M1: start/stop tested |
-| F03 | In-app Power ON/OFF with no timers when off | engine/power | header | Verified | M1 |
+| F03 | Engine follows process lifecycle (no in-app button) | engine/power | — | Verified | PowerStation-only on/off |
 | F04 | AutoTrader start/stop | engine/autotrader | header | Verified | M6 paper entries |
 | F05 | Paper/Live toggle + live arming | execution | header/Settings | Verified | M8; live refused |
 | F06 | Take Break + dispositions | engine/break | modal | Verified | M6 exit/manual |
@@ -474,3 +478,5 @@ verification) at each milestone; M1 is reflected below.
 | F69 | PowerStation-only process control | launchd/scripts | — | Verified | KeepAlive=false: `kill -9` stays stopped; only PowerStation starts it |
 | F70 | Engine vs process control split | web/api | global | Verified | Engine controls background work only |
 | F71 | Entry-parameter optimizer | backtest/optimizer | Backtest report | Verified | 72-combo grid; ctx.params; OOS validation |
+| F72 | Running + history trades visible together | web/trades | Trades | Verified | two tables, date range, CSV |
+| F73 | Explicit AutoTrader ON/OFF status | web/header | global | Verified | badge + action button + chips |
