@@ -1,0 +1,29 @@
+{
+  "weights": {
+    "liquidity": 0.35,
+    "spread": 0.2,
+    "fee": 0.15,
+    "volatility": 0.15,
+    "funding": 0.1,
+    "history": 0.05
+  },
+  "perp": {
+    "max_eligible": 30,
+    "watch": 40,
+    "min_turnover_usd_24h": 1000000,
+    "max_spread_bps": 10,
+    "min_depth_usd": 5000,
+    "max_round_trip_fee_bps": 10,
+    "max_funding_bps_per_8h": 10,
+    "min_history_days": 60
+  },
+  "spot": {
+    "max_eligible": 50,
+    "min_turnover_inr_24h": 5000000,
+    "max_spread_bps": 25,
+    "min_depth_inr": 500000,
+    "max_fee_bps_per_side": 10,
+    "min_history_days": 60
+  },
+  "volatility_target_pct": 1.5
+}

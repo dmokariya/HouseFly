@@ -14,6 +14,15 @@ const explorer = {
   selected: null,
 };
 
+const market = {
+  loaded: false,
+  type: 'all',
+  rows: [],
+  summary: null,
+  selected: null,
+  pollTimer: null,
+};
+
 const istClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
   hour: '2-digit',
@@ -349,14 +358,283 @@ function openAckDialog() {
 
 /* ---------- views ---------- */
 function switchView(name) {
-  const target = name === 'explorer' ? 'explorer' : 'overview';
+  const target = ['explorer', 'market'].includes(name) ? name : 'overview';
   for (const button of document.querySelectorAll('.tab')) {
     button.classList.toggle('is-active', button.dataset.view === target);
   }
   $('view-overview').classList.toggle('hidden', target !== 'overview');
+  $('view-market').classList.toggle('hidden', target !== 'market');
   $('view-explorer').classList.toggle('hidden', target !== 'explorer');
   if (target === 'explorer') ensureExplorer().catch((err) => toast(err.message, 'error'));
+  if (target === 'market') ensureMarket().catch((err) => toast(err.message, 'error'));
   if (location.hash !== `#${target}`) history.replaceState(null, '', `#${target}`);
+}
+
+/* ---------- Market ---------- */
+const compactNumber = (value) => {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+  const n = Number(value);
+  if (Math.abs(n) >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+  if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+  if (Math.abs(n) >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return n.toFixed(2);
+};
+const fixed = (value, digits = 2) =>
+  value === null || value === undefined || !Number.isFinite(Number(value))
+    ? '—'
+    : Number(value).toFixed(digits);
+
+async function ensureMarket() {
+  if (market.loaded) return;
+  const [summary, universe] = await Promise.all([
+    api('/api/market/summary'),
+    api('/api/market/universe'),
+  ]);
+  market.summary = summary.summary;
+  market.rows = universe.rows;
+  market.loaded = true;
+  renderMarket();
+}
+
+function renderMarket() {
+  const summary = market.summary || {};
+  const rows = market.rows;
+  setText('mktPerps', String(rows.filter((row) => row.market_type === 'perp').length));
+  setText('mktSpot', String(rows.filter((row) => row.market_type === 'spot').length));
+  setText('mktEligible', String(rows.filter((row) => row.eligible).length));
+  setText('mktCandles', compactNumber(summary.candleRows));
+  setText('mktRegimes', String(rows.filter((row) => row.regime).length));
+  setText(
+    'mktUpdated',
+    summary.lastRefresh?.at ? `Updated ${istDateTime.format(new Date(summary.lastRefresh.at))} IST` : 'Not refreshed yet',
+    'hint',
+  );
+  renderBackfillState(summary.backfill);
+
+  const tbody = $('marketRows');
+  tbody.textContent = '';
+  const filtered = rows.filter((row) => market.type === 'all' || row.market_type === market.type);
+  for (const row of filtered) {
+    const tr = document.createElement('tr');
+    if (!row.eligible) tr.className = 'not-eligible';
+    if (market.selected?.symbol === row.symbol) tr.classList.add('is-selected');
+    const change = row.ticker?.change24hPct;
+    const cells = [
+      row.symbol,
+      row.market_type,
+      fixed(row.ticker?.price, row.market_type === 'spot' ? 2 : 2),
+      change === null || change === undefined ? '—' : `${change >= 0 ? '+' : ''}${fixed(change, 2)}%`,
+      compactNumber(row.metrics?.turnoverUsd ?? row.metrics?.turnoverInr),
+      fixed(row.metrics?.spreadBps, 1),
+      fixed(row.metrics?.roundTripFeeBps ?? row.metrics?.feeBps, 1),
+      row.market_type === 'perp' ? fixed(row.metrics?.fundingBpsPer8h, 2) : '—',
+      fixed(row.metrics?.atrPct, 2),
+      row.regime ? `${row.regime.regime} ${(row.regime.confidence * 100).toFixed(0)}%` : '—',
+      fixed(row.score, 1),
+      row.eligible ? 'YES' : 'no',
+    ];
+    cells.forEach((value, index) => {
+      const td = document.createElement('td');
+      td.textContent = String(value);
+      if (index === 3 && change !== null && change !== undefined) {
+        td.className = change >= 0 ? 'pos' : 'neg';
+      }
+      if (index === 11) {
+        td.innerHTML = `<span class="pill ${row.eligible ? 'pill-yes' : 'pill-no'}">${row.eligible ? 'eligible' : 'gated'}</span>`;
+      }
+      tr.appendChild(td);
+    });
+    tr.addEventListener('click', () => {
+      market.selected = row;
+      renderMarket();
+      renderMarketDetail(row);
+    });
+    tbody.appendChild(tr);
+  }
+  if (!filtered.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 12;
+    td.className = 'hint';
+    td.textContent = 'No universe rows yet. Power ON and press Refresh market, or run a backfill.';
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+}
+
+async function renderMarketDetail(row) {
+  const detail = $('marketDetail');
+  detail.classList.remove('hidden');
+  detail.textContent = '';
+
+  const head = document.createElement('div');
+  head.className = 'detail-head';
+  const title = document.createElement('h2');
+  title.textContent = row.symbol;
+  const type = document.createElement('span');
+  type.className = 'chip';
+  type.textContent = row.market_type;
+  const eligible = document.createElement('span');
+  eligible.className = `pill ${row.eligible ? 'pill-yes' : 'pill-no'}`;
+  eligible.textContent = row.eligible ? 'eligible' : 'gated';
+  head.append(title, type, eligible);
+  detail.appendChild(head);
+
+  const grid = document.createElement('div');
+  grid.className = 'detail-grid';
+  const facts = [
+    ['Price', fixed(row.ticker?.price)],
+    ['24h', row.ticker?.change24hPct === null ? '—' : `${fixed(row.ticker?.change24hPct)}%`],
+    ['Turnover', compactNumber(row.metrics?.turnoverUsd ?? row.metrics?.turnoverInr)],
+    ['Spread bps', fixed(row.metrics?.spreadBps, 2)],
+    ['Fee', `${fixed(row.metrics?.roundTripFeeBps ?? row.metrics?.feeBps, 2)} bps`],
+    ['Funding / 8h', row.market_type === 'perp' ? `${fixed(row.metrics?.fundingBpsPer8h, 2)} bps` : 'none'],
+    ['ATR %', fixed(row.metrics?.atrPct, 2)],
+    ['History', `${row.metrics?.historyDays ?? 0} days`],
+    ['Score', fixed(row.score, 1)],
+    ['Regime', row.regime ? `${row.regime.regime} (${(row.regime.confidence * 100).toFixed(0)}%)` : '—'],
+  ];
+  for (const [label, value] of facts) {
+    const item = document.createElement('div');
+    const key = document.createElement('span');
+    key.textContent = label;
+    const val = document.createElement('span');
+    val.textContent = value;
+    item.append(key, val);
+    grid.appendChild(item);
+  }
+  detail.appendChild(grid);
+
+  if (row.reasons?.length) {
+    const list = document.createElement('ul');
+    list.className = 'reasons';
+    for (const reason of row.reasons) {
+      const li = document.createElement('li');
+      li.textContent = `${reason.gate}: ${reason.value ?? 'n/a'} (needs ${reason.threshold})`;
+      list.appendChild(li);
+    }
+    detail.appendChild(list);
+  }
+
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.textContent = 'Loading recent 1h candles…';
+  detail.appendChild(note);
+  try {
+    const data = await api(
+      `/api/market/candles?symbol=${encodeURIComponent(row.symbol)}&resolution=1h&limit=12`,
+    );
+    note.remove();
+    if (!data.rows.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = 'No candles stored. Run a backfill to populate history.';
+      detail.appendChild(empty);
+      return;
+    }
+    const table = document.createElement('table');
+    table.className = 'candle-table';
+    table.innerHTML =
+      '<thead><tr><th>Time (IST)</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead>';
+    const body = document.createElement('tbody');
+    for (const candle of data.rows) {
+      const tr = document.createElement('tr');
+      for (const value of [
+        istDateTime.format(new Date(candle.ts)),
+        fixed(candle.open),
+        fixed(candle.high),
+        fixed(candle.low),
+        fixed(candle.close),
+        compactNumber(candle.volume),
+      ]) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.appendChild(td);
+      }
+      body.appendChild(tr);
+    }
+    table.appendChild(body);
+    detail.appendChild(table);
+  } catch (err) {
+    note.textContent = `Could not load candles: ${err.message}`;
+  }
+}
+
+function renderBackfillState(job) {
+  const el = $('mktBackfillState');
+  if (!job) {
+    el.textContent = 'No backfill yet';
+    return;
+  }
+  if (job.running) {
+    el.textContent = `Backfill ${job.done}/${job.total} · ${job.current || ''}`;
+    return;
+  }
+  if (job.error) {
+    el.textContent = `Backfill failed: ${job.error}`;
+    return;
+  }
+  el.textContent = job.finishedAt
+    ? `Backfill done · ${job.done ?? 0} symbols · ${istDateTime.format(new Date(job.finishedAt))} IST`
+    : 'No backfill yet';
+}
+
+async function refreshMarket() {
+  const btn = $('mktRefresh');
+  btn.disabled = true;
+  try {
+    await api('/api/market/refresh', { method: 'POST', body: '{}' });
+    await reloadMarket();
+    toast('Market data refreshed.');
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function reloadMarket() {
+  const [summary, universe] = await Promise.all([
+    api('/api/market/summary'),
+    api('/api/market/universe'),
+  ]);
+  market.summary = summary.summary;
+  market.rows = universe.rows;
+  market.loaded = true;
+  renderMarket();
+}
+
+async function startBackfill() {
+  const btn = $('mktBackfill');
+  const days = Number($('mktBackfillDays').value);
+  btn.disabled = true;
+  try {
+    const result = await api('/api/market/backfill', {
+      method: 'POST',
+      body: JSON.stringify({ days }),
+    });
+    toast(result.started ? `Backfill started for ${days} days.` : 'A backfill is already running.');
+    if (market.pollTimer) clearInterval(market.pollTimer);
+    market.pollTimer = setInterval(async () => {
+      try {
+        const status = await api('/api/market/backfill');
+        renderBackfillState(status.job);
+        if (!status.job?.running) {
+          clearInterval(market.pollTimer);
+          market.pollTimer = null;
+          await reloadMarket();
+          toast('Backfill finished.');
+        }
+      } catch {
+        clearInterval(market.pollTimer);
+        market.pollTimer = null;
+      }
+    }, 2000);
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 /* ---------- API Explorer ---------- */
@@ -601,6 +879,18 @@ function wire() {
   });
 
   $('apiSearch').addEventListener('input', (event) => renderApiList(event.target.value));
+
+  $('mktRefresh').addEventListener('click', refreshMarket);
+  $('mktBackfill').addEventListener('click', startBackfill);
+  for (const button of document.querySelectorAll('.filter')) {
+    button.addEventListener('click', () => {
+      market.type = button.dataset.market;
+      for (const peer of document.querySelectorAll('.filter')) {
+        peer.classList.toggle('is-active', peer === button);
+      }
+      renderMarket();
+    });
+  }
 
   for (const button of document.querySelectorAll('.tab')) {
     button.addEventListener('click', () => switchView(button.dataset.view));

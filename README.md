@@ -1,6 +1,6 @@
 # HOUSEFLY
 
-**Status: M2 complete — REST, trueIP proxy, WebSockets, clock/rate guards and API Explorer verified live. M3 (market data, universe, regimes) next.**
+**Status: M3 complete — market data, dynamic perps+spot universe, indicators and 5 regimes verified live. M4 (strategies) next.**
 
 HOUSEFLY is a local, single-process crypto trading application for **Delta Exchange India**.
 It trades **crypto perpetual futures and INR spot pairs**, runs at `http://127.0.0.1:5001`,

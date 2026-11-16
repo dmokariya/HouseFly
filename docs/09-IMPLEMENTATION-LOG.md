@@ -60,7 +60,9 @@ updated at the same time.
 
 ---
 
-## M2 — connectivity pre-check (2026-11-16)
+## M2 — connectivity and API Explorer (2026-11-16)
+
+**Status:** complete. All transports verified live; Explorer ships in this milestone.
 
 Credentials were added to `.env` (mode `600`, gitignored) and the app was restarted through
 PowerStation. `.env` values are never logged or sent to the browser; `/api/status` exposes
@@ -110,3 +112,52 @@ egress checks pass.
 Remaining for later milestones: ticker/candle persistence and the Market tab (M3),
 strategies (M4), trading (M6+).
 
+---
+
+## M3 — market data, universe and regimes (2026-11-16)
+
+**Status:** complete for the data layer and Market tab. Spot is correctly gated out; charts
+and the full 1-year backfill remain for later milestones.
+
+### Built
+
+| Area | Files | Result |
+|------|-------|--------|
+| Migration | `002_market.sql`, `003_market_turnover.sql` | products, ticker snapshots, candles, universe scores, regimes, sync state |
+| Product sync | `market/products.js`, `market/sync.js` | 1,492 live products stored; 200 crypto perps tradeable; 46 xStock perps excluded; 4 INR spot pairs tradeable |
+| Market data | `market/candles.js`, `market/sync.js` | windowed backfill (4,000-row cap), dedupe, gap count; products/tickers every 5 min |
+| Spot specifics | `market/sync.js` | spot tickers have empty `quotes`, so L1 comes from `/v2/l2orderbook/{symbol}`; INR turnover = volume × close |
+| Universe | `market/universe.js`, `config/universe.json` | weighted score with per-gate reasons, top-30 cap, xStock exclusion, separate spot gates |
+| Regimes | `engine/regime.js` | 5 regimes + confidence + recorded inputs, one row per closed 1h bar |
+| Indicators | `market/indicators.js` | EMA/SMA/RSI/ATR/ADX/Bollinger/Donchian/VWAP/percentile, unit-tested |
+| Market tab | `web/*` | universe filters (all/perp/spot), score/fee/spread/funding/ATR/regime, gated reasons, recent candles, refresh and backfill controls |
+
+### Live verification
+
+- Backfill: **34 symbols × 90 days** → 540,309 candles; funding/mark/OI history stored with
+  `FUNDING:`/`MARK:`/`OI:` prefixes.
+- Universe: 204 rows (200 perps + 4 spot), **11 perps eligible** with strict gates.
+- Regimes: 11 eligible instruments classified; history written per closed bar.
+- Spot: all four INR pairs stay **gated** (turnover ₹0.28–1.24M/day, spread ≈50 bps,
+  thin books). This matches the plan: spot is long-only, 0.1% fees, and most spot cells
+  should remain in shadow rather than be forced eligible.
+- xStock: `AAPLXUSD` and `TSLAXUSD` are stored but `tradeable=0`.
+
+### Verified limitations (recorded, not hidden)
+
+1. **Funding units still unresolved.** The `FUNDING:` candle, ticker `funding_rate` and
+   product `annualized_funding` do not reconcile (candle/ticker ratio ≈0.35 in one sample;
+   annualized value also disagrees). Funding-dependent cells must stay **unscored** and no
+   funding cost is used in decisions/backtests until a real `realized_funding` proves the
+   unit.
+2. **`oi_value` is not USD notional.** Live ticker `oi_value` equals `oi`; the M3 check
+   `oi × mark / oi_value ≈ 64,778`. OI is stored and displayed as contracts; notional is
+   computed as `oi × mark` when needed.
+3. **Full 1-year backfill is not run yet.** The on-demand job supports it; run it before M5
+   so walk-forward has a full year.
+4. **Charts are not built yet.** The Market tab shows live data, candles and regimes; the
+   candlestick chart is part of the M9 dashboard completion.
+
+**M3 exit tests:** 61/61 automated tests pass (indicators, regime boundaries, universe
+gates/reasons, candle pagination/dedupe, product normalisation, market API validation);
+live Market tab renders with real data and resumes after restart.

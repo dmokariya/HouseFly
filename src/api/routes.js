@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { ENDPOINTS_META, findEndpoint, listEndpoints } from '../delta/endpoints.js';
+import { RESOLUTION_SECONDS } from '../market/candles.js';
 
 function sendJson(res, status, body) {
   const payload = JSON.stringify(body);
@@ -120,6 +121,94 @@ export function createApiRouter(context) {
           meta: ENDPOINTS_META,
           endpoints: listEndpoints(),
         });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/market/summary') {
+        const universe = repos.market.latestUniverse();
+        const productCounts = db
+          .prepare(
+            'SELECT market_type, COUNT(*) AS total, SUM(tradeable) AS tradeable FROM products GROUP BY market_type',
+          )
+          .all();
+        return sendJson(res, 200, {
+          ok: true,
+          summary: {
+            products: productCounts,
+            universe: {
+              ts: universe.ts,
+              total: universe.rows.length,
+              eligible: universe.rows.filter((row) => row.eligible).length,
+            },
+            lastRefresh: repos.market.getSyncState('market:last_refresh'),
+            backfill: context.market.backfillStatus(),
+            candleRows: db.prepare('SELECT COUNT(*) AS n FROM candles').get().n,
+            tickers: db.prepare('SELECT COUNT(*) AS n FROM ticker_snapshots').get().n,
+          },
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/market/universe') {
+        const type = url.searchParams.get('type');
+        const marketType = type === 'perp' || type === 'spot' ? type : null;
+        return sendJson(res, 200, { ok: true, ...context.market.marketView(marketType) });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/market/regimes') {
+        return sendJson(res, 200, {
+          ok: true,
+          regimes: repos.market.latestRegimes().map((row) => ({
+            symbol: row.symbol,
+            regime: row.regime,
+            confidence: row.confidence,
+            ts: row.ts,
+            inputs: row.inputs,
+          })),
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/market/regime-history') {
+        const symbol = url.searchParams.get('symbol');
+        if (!symbol) return sendJson(res, 400, { ok: false, error: 'symbol_required' });
+        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 96)));
+        return sendJson(res, 200, {
+          ok: true,
+          symbol,
+          history: repos.market.regimeHistory(symbol, limit),
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/market/candles') {
+        const symbol = url.searchParams.get('symbol');
+        const resolution = url.searchParams.get('resolution') || '1h';
+        if (!symbol) return sendJson(res, 400, { ok: false, error: 'symbol_required' });
+        if (!RESOLUTION_SECONDS[resolution]) {
+          return sendJson(res, 400, { ok: false, error: 'unsupported_resolution' });
+        }
+        const limit = Math.min(3000, Math.max(1, Number(url.searchParams.get('limit') || 300)));
+        const rows = repos.market.getCandles(symbol, resolution, limit);
+        return sendJson(res, 200, { ok: true, symbol, resolution, rows });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/market/refresh') {
+        if (config.runtime.disableNetwork) {
+          return sendJson(res, 503, { ok: false, error: 'network_disabled' });
+        }
+        const summary = await context.market.refreshAll();
+        return sendJson(res, 200, { ok: true, summary });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/market/backfill') {
+        return sendJson(res, 200, { ok: true, job: context.market.backfillStatus() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/market/backfill') {
+        if (config.runtime.disableNetwork) {
+          return sendJson(res, 503, { ok: false, error: 'network_disabled' });
+        }
+        const body = await readJsonBody(req);
+        const days = Math.min(730, Math.max(30, Number(body.days) || 365));
+        const result = context.market.startBackfill({ days });
+        return sendJson(res, 202, { ok: true, started: result.started, job: result.job });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/explorer/fetch') {

@@ -20,14 +20,13 @@ as gated designs, not as implemented behaviour.
 - **Candles:** windowed requests of ≤4,000 rows; ascending order stored; no gaps silently
   filled. Missing candles are recorded; strategies that need continuous bars skip the gap.
 - **Funding:** use Delta's first-party `FUNDING:<symbol>` candles (official MCP-documented,
-  verified live) for perps. **Hard blocker at M3:** the unit must be verified before any
-  cost model, friction multiple, Edge Score or backtest may use funding. Verification
-  order: (a) match a `FUNDING:` candle value against the ticker's `funding_rate` at the
-  same timestamp, (b) reconcile against `annualized_funding` × intervals per year, (c)
-  confirm against a real `realized_funding` entry once any position exists. Only then fix
-  the conversion (percent vs fraction) in code, with a regression test. Until verified,
-  funding-dependent cells stay unscored. Use the actual historical series, plus 1×/2×/3×
-  stress in the diagnostics. Spot has no funding.
+  verified live) for perps. **Hard blocker (M3 result: still unresolved).** The
+  `FUNDING:` candle close, ticker `funding_rate` and product `annualized_funding` do not
+  reconcile (observed candle/ticker ratio ≈0.35, annualized mismatch). Until a real
+  `realized_funding` entry (requires a live position) or Delta confirmation proves the unit,
+  **no funding cost is used in decisions or backtests and funding-dependent cells stay
+  unscored.** Once proven, fix the conversion with a regression test and apply 1×/2×/3×
+  stress. Spot has no funding.
 - **Mark/OI:** use `MARK:<symbol>` and `OI:<symbol>` candles for execution/fair-value
   checks, regime features and diagnostics. Spot has no OI/funding; mark history is optional.
 - **Spread:** no historical L2. Use the current median spread snapshot per instrument,

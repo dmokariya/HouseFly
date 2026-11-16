@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_ROOT } from '../../src/config.js';
 
-const CONFIG_FILES = ['app.json', 'risk-limits.json', 'risk-limits.approved.json'];
+const CONFIG_FILES = ['app.json', 'risk-limits.json', 'risk-limits.approved.json', 'universe.json'];
 
 /**
  * Builds an isolated project root: real config copies, symlinked src/web and package.json,

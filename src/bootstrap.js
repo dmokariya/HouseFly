@@ -9,10 +9,12 @@ import { createAppStateRepository } from './db/repositories/app-state.js';
 import { createAuditRepository } from './db/repositories/audit.js';
 import { createHealthRepository } from './db/repositories/health.js';
 import { createPositionsRepository } from './db/repositories/positions.js';
+import { createMarketRepository } from './db/repositories/market.js';
 import { createScheduler } from './engine/scheduler.js';
 import { createPowerEngine } from './engine/power.js';
 import { createHealthMonitor } from './engine/health.js';
 import { createDeltaConnections } from './engine/connections.js';
+import { createMarketSync } from './market/sync.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -51,6 +53,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     audit: createAuditRepository(db),
     health: createHealthRepository(db),
     positions: createPositionsRepository(db),
+    market: createMarketRepository(db),
   };
 
   if (!config.riskStatus.ok) {
@@ -99,6 +102,12 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     getConnections: () => connections.snapshot(),
     logger,
   });
+  const market = createMarketSync({
+    client: connections.client,
+    repos,
+    logger,
+    universeLimits: config.universe,
+  });
 
   scheduler.register('health', config.app.scheduler.healthSampleMs, () =>
     healthMonitor.sample('scheduled'),
@@ -109,6 +118,9 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     return { prunedEvents: changes };
   });
   scheduler.register('egress', 60_000, () => connections.checkEgress());
+  scheduler.register('market', 300_000, () =>
+    config.runtime.disableNetwork ? { skipped: 'network_disabled' } : market.refreshAll(),
+  );
 
   power.boot();
 
@@ -131,6 +143,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     power,
     healthMonitor,
     connections,
+    market,
     safeMode,
     integrityOk,
     migrationResult,

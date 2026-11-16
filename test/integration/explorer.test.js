@@ -77,3 +77,42 @@ test('status exposes connection state without network in tests', async (t) => {
   assert.equal(body.status.connections.privateSocket.state, 'stopped');
   assert.ok(body.status.connections.rate);
 });
+
+test('market endpoints validate input and block network in tests', async (t) => {
+  const root = makeTempRoot();
+  const { app, base } = await bootFrom(root);
+  t.after(async () => {
+    await app.close();
+    removeTempRoot(root);
+  });
+
+  const summary = await json(base, '/api/market/summary');
+  assert.equal(summary.res.status, 200);
+  assert.ok(Array.isArray(summary.body.summary.products));
+
+  const universe = await json(base, '/api/market/universe');
+  assert.equal(universe.res.status, 200);
+  assert.ok(Array.isArray(universe.body.rows));
+
+  const noSymbol = await json(base, '/api/market/candles?resolution=1h');
+  assert.equal(noSymbol.res.status, 400);
+  assert.equal(noSymbol.body.error, 'symbol_required');
+
+  const badResolution = await json(base, '/api/market/candles?symbol=BTCUSD&resolution=7m');
+  assert.equal(badResolution.res.status, 400);
+  assert.equal(badResolution.body.error, 'unsupported_resolution');
+
+  const candles = await json(base, '/api/market/candles?symbol=BTCUSD&resolution=1h&limit=10');
+  assert.equal(candles.res.status, 200);
+  assert.deepEqual(candles.body.rows, []);
+
+  const refresh = await json(base, '/api/market/refresh', { method: 'POST', body: '{}' });
+  assert.equal(refresh.res.status, 503);
+  assert.equal(refresh.body.error, 'network_disabled');
+
+  const backfill = await json(base, '/api/market/backfill', {
+    method: 'POST',
+    body: JSON.stringify({ days: 30 }),
+  });
+  assert.equal(backfill.res.status, 503);
+});

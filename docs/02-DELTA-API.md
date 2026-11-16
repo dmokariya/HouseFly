@@ -328,6 +328,11 @@ perps: `(exit - entry) × size × contract_value`, before fees/funding. Spot PnL
 
 Used for liquidity/spread/funding filters and mark-to-market.
 
+Spot tickers return `quotes: {}` and a display string `turnover_inr` (for example `"₹2.78L"`).
+HouseFly derives INR turnover as `volume × close` and fetches L1 spread/depth from
+`GET /v2/l2orderbook/{symbol}`. Spot tickers also have `mark_price: null`; `close` is the
+traded price.
+
 `VERIFY`: a live probe on 2026-11-16 returned `oi == oi_value` (both `612.328`) for
 BTCUSD, which looks wrong — `oi_value` should be USD notional (`oi × mark_price`). M3 must
 cross-check `oi × mark_price ≈ oi_value` across several products. If it fails, use `oi`

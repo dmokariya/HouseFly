@@ -31,6 +31,7 @@
 
     <nav class="tabs" aria-label="Sections">
       <button class="tab is-active" type="button" data-view="overview">Overview</button>
+      <button class="tab" type="button" data-view="market">Market</button>
       <button class="tab" type="button" data-view="explorer">API Explorer</button>
     </nav>
 
@@ -101,7 +102,60 @@
         </article>
       </section>
 
+      <section id="view-market" class="view hidden" aria-label="Market and universe">
+        <div class="market">
+          <div class="market-bar">
+            <div class="market-chips">
+              <span class="chip">Perps <strong id="mktPerps">—</strong></span>
+              <span class="chip">Spot <strong id="mktSpot">—</strong></span>
+              <span class="chip">Eligible <strong id="mktEligible">—</strong></span>
+              <span class="chip">Candles <strong id="mktCandles">—</strong></span>
+              <span class="chip">Regimes <strong id="mktRegimes">—</strong></span>
+            </div>
+            <div class="market-actions">
+              <button id="mktRefresh" class="btn" type="button">Refresh market</button>
+              <select id="mktBackfillDays" class="select" aria-label="Backfill days">
+                <option value="90" selected>90 days</option>
+                <option value="365">1 year</option>
+                <option value="30">30 days</option>
+              </select>
+              <button id="mktBackfill" class="btn" type="button">Run backfill</button>
+            </div>
+          </div>
+          <div class="market-filters">
+            <button class="chip filter is-active" type="button" data-market="all">All</button>
+            <button class="chip filter" type="button" data-market="perp">Perps</button>
+            <button class="chip filter" type="button" data-market="spot">Spot</button>
+            <span id="mktBackfillState" class="hint"></span>
+            <span id="mktUpdated" class="hint"></span>
+          </div>
+          <div class="market-table-wrap">
+            <table class="market-table">
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Type</th>
+                  <th>Price</th>
+                  <th>24h</th>
+                  <th>Turnover</th>
+                  <th>Spread</th>
+                  <th>Fee RT</th>
+                  <th>Funding</th>
+                  <th>ATR%</th>
+                  <th>Regime</th>
+                  <th>Score</th>
+                  <th>Eligible</th>
+                </tr>
+              </thead>
+              <tbody id="marketRows"></tbody>
+            </table>
+          </div>
+          <div id="marketDetail" class="market-detail hidden"></div>
+        </div>
+      </section>
+
       <section id="view-explorer" class="view hidden" aria-label="API Explorer">
+
         <div class="explorer">
           <aside class="explorer-list" aria-label="Endpoint inventory">
             <div class="explorer-tools">

@@ -181,6 +181,14 @@ quota; egress pinned and matched; Explorer lists all 50 operations and executes 
 
 - Products/tickers/candles sync, dynamic universe (perps + 4 spot pairs), indicators,
   5-regime classifier, `FUNDING:`/`MARK:`/`OI:` history.
+
+**Status: COMPLETE (2026-11-16).** Evidence in
+[09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
+1,492 products stored; 200 crypto perps + 4 spot tradeable; 46 xStock excluded; 34-symbol
+90-day backfill = 540,309 candles; 204 universe rows with reasons; 11 perps eligible;
+regimes stored per closed 1h bar; Market tab renders live data. Spot correctly stays gated
+(thin INR books). Funding units remain unproven, so funding-dependent cells stay unscored.
+
 - Tests: candle pagination, history prefixes, no lookahead, regime boundaries, universe
   reasons, xStock exclusion, spot long-only, stale data handling, **funding-unit
   cross-check (FUNDING candle vs ticker `funding_rate` vs `annualized_funding`) — hard
@@ -343,10 +351,10 @@ verification) at each milestone; M1 is reflected below.
 | F13 | Full 50-operation API inventory | delta/endpoints | Explorer | Verified | M2 swagger generated |
 | F14 | API Explorer GET fetch/display | api/explorer | Explorer | Verified | M2 live signed GET |
 | F15 | Mutating endpoint display-only | api/explorer | Explorer | Verified | M2 server refuses non-GET |
-| F16 | Products/tickers/candles sync | market | Market | Planned | |
-| F17 | Dynamic universe | market/universe | Market | Planned | crypto only |
-| F18 | Indicators | market/indicators | — | Planned | |
-| F19 | 5-regime classifier + confidence | engine/regime | Strategies | Planned | |
+| F16 | Products/tickers/candles sync | market | Market | Verified | M3: 540k candles |
+| F17 | Dynamic universe | market/universe | Market | Verified | M3: reasons per gate |
+| F18 | Indicators | market/indicators | — | Verified | M3 unit tests |
+| F19 | 5-regime classifier + confidence | engine/regime | Strategies | Verified | M3 per closed 1h bar |
 | F20 | 15 strategy implementations | strategies | Strategies | Planned | |
 | F21 | Signal/decision log incl. no-trade | engine/decision | Strategies | Planned | |
 | F22 | Backtest engine + cost model | backtest | Backtest report | Planned | |
@@ -374,7 +382,7 @@ verification) at each milestone; M1 is reflected below.
 | F44 | Strategies & Regimes tab | web | Strategies | Planned | |
 | F45 | Edge Scorecard tab | web | Edge | Planned | |
 | F46 | Paper Wallet tab | web | Wallet | Planned | |
-| F47 | Market & API Explorer tab | web | Market/API | Planned | |
+| F47 | Market & API Explorer tab | web | Market/API | Implemented | M3 table+regimes; chart in M9 |
 | F48 | Logs & System Health tab | web | Logs | Planned | |
 | F49 | Settings & Risk tab | web | Settings | Planned | |
 | F50 | Status bar + refresh | web | global | Verified | M1 |
@@ -391,6 +399,6 @@ verification) at each milestone; M1 is reflected below.
 | F61 | Spot trading (long-only, INR) | execution/market | Market/Trades | Planned | 4 pairs |
 | F62 | Multi-asset paper wallet | execution/paper | Wallet | Planned | USD/INR/coins |
 | F63 | trueIP HTTP proxy for REST/WS | delta/proxy | Health/Settings | Verified | M2 WS upgrade + egress match |
-| F64 | FUNDING/MARK/OI history | market/candles | Market/Reports | Planned | official MCP-documented |
+| F64 | FUNDING/MARK/OI history | market/candles | Market/Reports | Implemented | M3 stored; funding unit unverified |
 | F65 | Spot TDS warning (not modelled) | web/reports | Wallet/Diagnostics | Planned | user decision |
 | F66 | Aggressive risk profile + no auto-flatten | risk | Settings/Overview | Planned | approved, conflict recorded |
