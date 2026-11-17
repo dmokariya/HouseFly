@@ -16,7 +16,8 @@
     "verify-delta": "node scripts/verify-delta.js",
     "backup-now": "node scripts/backup-now.js",
     "backtest-now": "node scripts/backtest-now.js",
-    "audit": "node scripts/audit-placeholders.js"
+    "audit": "node scripts/audit-placeholders.js",
+    "audit-universe": "node scripts/audit-universe.js"
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",

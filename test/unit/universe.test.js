@@ -169,11 +169,11 @@ test('default gates admit realistic wider perp and INR spot liquidity', () => {
   const perpTicker = ticker({
     symbol: 'WIDEUSD',
     best_bid: 100,
-    best_ask: 100.12,
+    best_ask: 100.1,
     bid_size: 5000,
     ask_size: 5000,
     price: 100,
-    turnover_usd: 250_000,
+    turnover_usd: 600_000,
   });
   const perpRows = scoreUniverse({
     products: [perpProduct],
@@ -207,4 +207,29 @@ test('default gates admit realistic wider perp and INR spot liquidity', () => {
     limits: DEFAULT_UNIVERSE,
   });
   assert.equal(spotRows[0].eligible, true);
+});
+
+
+test('hard-gate passers below the quality floor are watch-only', () => {
+  const rows = scoreUniverse({
+    products: [product({ symbol: 'THINUSD' })],
+    tickers: new Map([
+      [
+        'THINUSD',
+        ticker({
+          best_bid: 100,
+          best_ask: 100.1,
+          bid_size: 5000,
+          ask_size: 5000,
+          price: 100,
+          turnover_usd: 250_000,
+        }),
+      ],
+    ]),
+    candleStats: new Map([['THINUSD', { days: 90, atrPct: 1.5 }]]),
+    limits: DEFAULT_UNIVERSE,
+  });
+  assert.equal(rows[0].eligible, false);
+  assert.equal(rows[0].watch, true);
+  assert.ok(rows[0].reasons.some((reason) => reason.gate === 'watch_only'));
 });

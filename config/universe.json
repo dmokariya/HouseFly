@@ -16,7 +16,9 @@
     "min_depth_usd": 500,
     "max_round_trip_fee_bps": 10,
     "max_funding_bps_per_8h": 15,
-    "min_history_days": 60
+    "min_history_days": 60,
+    "min_eligible_turnover_usd": 500000,
+    "max_eligible_spread_bps": 10
   },
   "spot": {
     "max_eligible": 50,
@@ -24,7 +26,9 @@
     "max_spread_bps": 75,
     "min_depth_inr": 100000,
     "max_fee_bps_per_side": 10,
-    "min_history_days": 60
+    "min_history_days": 60,
+    "min_eligible_turnover_inr": 200000,
+    "max_eligible_spread_bps": 75
   },
   "volatility_target_pct": 1.5
 }

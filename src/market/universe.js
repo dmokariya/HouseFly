@@ -22,6 +22,8 @@ export const DEFAULT_UNIVERSE = {
     max_round_trip_fee_bps: 10,
     max_funding_bps_per_8h: 15,
     min_history_days: 60,
+    min_eligible_turnover_usd: 500_000,
+    max_eligible_spread_bps: 10,
   },
   spot: {
     max_eligible: 50,
@@ -30,6 +32,8 @@ export const DEFAULT_UNIVERSE = {
     min_depth_inr: 100_000,
     max_fee_bps_per_side: 10,
     min_history_days: 60,
+    min_eligible_turnover_inr: 200_000,
+    max_eligible_spread_bps: 75,
   },
   volatility_target_pct: 1.5,
 };
@@ -235,7 +239,27 @@ export function scoreUniverse({
           historyScore * weights.history +
           profitScore * weights.profitability);
       row.passedGates = row.reasons.length === 0;
-      row.eligible = row.passedGates;
+      const eligibleTurnoverFloor =
+        marketType === 'perp' ? gate.min_eligible_turnover_usd : gate.min_eligible_turnover_inr;
+      const qualityTurnover =
+        marketType === 'perp' ? row.metrics.turnoverUsd : row.metrics.turnoverInr;
+      const eligibleSpreadCap = gate.max_eligible_spread_bps;
+      if (
+        row.passedGates &&
+        ((qualityTurnover ?? 0) < eligibleTurnoverFloor ||
+          row.spread === null ||
+          row.spread > eligibleSpreadCap)
+      ) {
+        row.watch = true;
+        row.reasons.push({
+          gate: 'watch_only',
+          value: qualityTurnover,
+          threshold: eligibleTurnoverFloor,
+          spread: row.spread,
+          maxSpread: eligibleSpreadCap,
+        });
+      }
+      row.eligible = row.reasons.length === 0;
       row.metrics.volSuitability = volScore;
       row.metrics.historyScore = historyScore;
       row.metrics.profitabilityScore = profitScore;
@@ -247,7 +271,7 @@ export function scoreUniverse({
   scoreGroup(spotCandidates, 'spot');
 
   const passingPerps = perpCandidates
-    .filter((row) => row.passedGates)
+    .filter((row) => row.eligible)
     .sort((a, b) => b.score - a.score);
   passingPerps.forEach((row, index) => {
     if (index >= limits.perp.max_eligible) {
@@ -257,7 +281,7 @@ export function scoreUniverse({
   });
 
   const passingSpot = spotCandidates
-    .filter((row) => row.passedGates)
+    .filter((row) => row.eligible)
     .sort((a, b) => b.score - a.score);
   passingSpot.forEach((row, index) => {
     if (index >= limits.spot.max_eligible) {

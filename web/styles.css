@@ -533,6 +533,7 @@ dialog input {
   border: 1px solid var(--border);
 }
 .pill-yes { color: var(--green); border-color: rgba(57, 192, 122, 0.4); background: var(--green-soft); }
+.pill-watch { color: var(--amber); border-color: rgba(245, 185, 66, 0.35); background: var(--amber-soft); }
 .pill-no { color: var(--muted); }
 .pos { color: var(--green); }
 .neg { color: var(--red); }

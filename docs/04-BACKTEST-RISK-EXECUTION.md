@@ -182,7 +182,9 @@ Every 5 minutes while Power is ON (and once at Power ON):
    volatility suitability 14%, funding 8% (perps only), history 5%, measured backtest
    profitability 13% (weights in `config/universe.json`).
 7. Rank; the top 60 perps form the **watch universe**; up to 40 perps are eligible for
-   new positions (compute cap). All eligible spot pairs are included. Strategies may
+   new positions (compute cap). Hard-gate passers below the quality floor (turnover
+   <$500k or spread >10 bps) stay **watch-only** and cannot receive new positions. All
+   eligible spot pairs are included. Strategies may
    require additional filters (e.g., cross-sectional needs ≥10 instruments).
 8. Record every inclusion/exclusion with the metric that caused it. Instruments can return
    when conditions improve; no permanent hand-picked list.

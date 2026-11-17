@@ -748,7 +748,26 @@ narrow result came from institutional-style gates applied to Delta India’s act
   tab exposes 30/60/100/150. The top-60 90-day run completed all 64 symbols.
 - Backtests now pick **eligible** perps first and default to a 20-perp panel (UI offers
   8/12/20/30).
-- Result: **39 eligible instruments — 35 perps + 4 spot** (from 10 perps + 0 spot), with
-  majors (BTC, ETH, SOL, XRP, BNB, DOGE, LINK, LTC, AVAX, DOT, ADA, WLD) and ranked alts.
-- All 4 INR spot pairs are now eligible, but their ~50 bps spreads keep their scores and
+- Result: **30 eligible instruments — 26 perps + 4 spot** (from 10 perps + 0 spot), plus 9
+  watch-only perps. Eligible perps require ≥$500k turnover and ≤10 bps spread; watch-only
+  names remain scored and visible but cannot receive new positions.
+- All 4 INR spot pairs are eligible, but their ~50 bps spreads keep their scores and
   allocations lower than the deepest perps.
+- `npm run audit-universe` re-checks every gate, the rank cap and the watch tier; the
+  current snapshot passes 12/12 checks.
+
+### Universe audit — 2026-11-17
+
+`npm run audit-universe` checks the latest snapshot against every configured gate.
+
+- Snapshot: 204 rows (200 perps + 4 spot); **30 eligible (26 perps + 4 spot)**, **9
+  watch-only**, 0 rank-capped.
+- Gate failures (per symbol): turnover 153, history 143, spread 63, depth 3, funding 2.
+  143 symbols fail more than one gate; the dominant blocker is missing 60-day history.
+- **All 12 hard checks pass**: weights sum to 1, no duplicate rows, every eligible row
+  passes every gate, every ineligible row has a reason, scores are finite, watch rows
+  passed the hard gates, and backfill covers 61 symbols with ≥60 days.
+- Warnings: live spread caps (10/25 bps) are stricter than universe eligibility
+  (15/75 bps); this is intentional while live is locked, but must be aligned before live
+  arming. Spot fees sit exactly at the 10 bps/side cap. Nine watch-only names are visible
+  but blocked from new positions.

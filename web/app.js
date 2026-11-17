@@ -495,12 +495,23 @@ async function ensureMarket() {
   renderMarket();
 }
 
+function universeStatus(row) {
+  if (row.eligible) return { label: 'eligible', className: 'pill-yes' };
+  const watch = (row.reasons || []).some((reason) => reason.gate === 'watch_only');
+  return watch ? { label: 'watch', className: 'pill-watch' } : { label: 'gated', className: 'pill-no' };
+}
+
 function renderMarket() {
   const summary = market.summary || {};
   const rows = market.rows;
   setText('mktPerps', String(rows.filter((row) => row.market_type === 'perp').length));
   setText('mktSpot', String(rows.filter((row) => row.market_type === 'spot').length));
   setText('mktEligible', String(rows.filter((row) => row.eligible).length));
+  const watchCount = rows.filter(
+    (row) => !row.eligible && (row.reasons || []).some((reason) => reason.gate === 'watch_only'),
+  ).length;
+  setText('mktWatch', String(watchCount));
+  setText('mktGated', String(rows.filter((row) => !row.eligible).length - watchCount));
   setText('mktCandles', compactNumber(summary.candleRows));
   setText('mktRegimes', String(rows.filter((row) => row.regime).length));
   setText(
@@ -546,7 +557,8 @@ function renderMarket() {
         td.className = row.metrics.expectancyPct >= 0 ? 'pos' : 'neg';
       }
       if (index === 13) {
-        td.innerHTML = `<span class="pill ${row.eligible ? 'pill-yes' : 'pill-no'}">${row.eligible ? 'eligible' : 'gated'}</span>`;
+        const status = universeStatus(row);
+        td.innerHTML = `<span class="pill ${status.className}">${status.label}</span>`;
       }
       tr.appendChild(td);
     });
@@ -581,8 +593,9 @@ async function renderMarketDetail(row) {
   type.className = 'chip';
   type.textContent = row.market_type;
   const eligible = document.createElement('span');
-  eligible.className = `pill ${row.eligible ? 'pill-yes' : 'pill-no'}`;
-  eligible.textContent = row.eligible ? 'eligible' : 'gated';
+  const status = universeStatus(row);
+  eligible.className = `pill ${status.className}`;
+  eligible.textContent = status.label;
   head.append(title, type, eligible);
   detail.appendChild(head);
 
