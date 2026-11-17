@@ -20,7 +20,7 @@ recorded for implementation. No code has been written yet.
 | Q8 | Live activation | **Automatic promotion to `LIVE_CANDIDATE`; one-time manual live arming; entries then automated.** |
 | Q9 | API Explorer | **All 50 operations displayed; GETs fetched/displayed; POST/PUT/DELETE display-only.** |
 | Q10/Q10a | Validation data | **1 year of 15m + 1h** for top 30 crypto perps + all 4 spot pairs; 4h/1d aggregated from 1h. |
-| Q11 | Setup changes | **Approved:** private `dmokariya/HouseFly`, PowerStation entry, `com.housefly.server.plist`, backups under `tradingbackups/housefly/local/`. |
+| Q11 | Setup changes | **Approved:** private `dmokariya/HouseFly`, PowerStation entry, `com.housefly.server.plist`, backups under `TradingBackups/HouseFly/`. |
 | Q12 | Manual control | **Close-only.** Automated exits stop; only closing the position is allowed; no stop/target editing. |
 | Q13 | Power OFF with positions | **Blocked until every position is closed or the user types an acknowledgement that exchange-side stops remain.** |
 | Q14/Q14a | Historical costs | **Use Delta first-party `FUNDING:`, `MARK:` and `OI:` history.** L2/spread is modelled from live data with 2×–3× stress. |
@@ -83,7 +83,7 @@ is the single breach-behaviour flag (Q5).
 
 - Private repo `dmokariya/HouseFly` (created only after explicit implementation go-ahead).
 - PowerStation `apps.json` entry and `com.housefly.server.plist`.
-- Backup path `tradingbackups/housefly/local/` (Google Drive syncs it externally).
+- Backup path `TradingBackups/HouseFly/` (Google Drive syncs it externally).
 - No secrets in the repo, DB, logs, backups or dashboard.
 
 ---
@@ -95,7 +95,7 @@ is the single breach-behaviour flag (Q5).
 3. The user's machine clock is NTP-synced; if not, the app blocks signed requests.
 4. Port 5001 remains free; PowerStation owns start/stop.
 5. The user accepts that paper results are simulations and do not guarantee live results.
-6. Google Drive will sync `tradingbackups/` externally; HouseFly cannot verify Drive.
+6. Google Drive will sync `TradingBackups/` externally; HouseFly cannot verify Drive.
 7. The private GitHub repo will be created under the authenticated `dmokariya` account.
 8. The user will not run two HouseFly instances against the same DB.
 9. Delta's API remains as documented; contract tests will catch drift.

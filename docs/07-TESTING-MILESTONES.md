@@ -297,12 +297,12 @@ wallet P&L curve, portfolio card, and in-app + macOS notifications verified live
 
 **Status: COMPLETE (2026-11-16).** Evidence in
 [09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
-real 233 MB snapshot in `tradingbackups/housefly/local/`, integrity/hash verified, restore
+real 233 MB snapshot in `TradingBackups/HouseFly/`, integrity/hash verified, restore
 drill passed, retention and failure alerts tested, GitHub status reported, CLI and Settings
 actions available.
 
 - Tests: backup/restore to temp DB, failure alert, retention, no secrets in backup.
-- Exit: restore drill passes; backup path verified in tradingbackups.
+- Exit: restore drill passes; backup path verified in `TradingBackups/HouseFly/`.
 
 ### M11 — Full acceptance
 

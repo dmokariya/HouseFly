@@ -41,7 +41,7 @@ job. No in-app action, script or watchdog can start, stop or restart the process
 | 03 | [Strategies, Regimes & Edge](docs/03-STRATEGIES-REGIMES-EDGE.md) | 15 strategy catalogue, 5 regimes, Edge Score mathematics, promotion/demotion, allocation, idle-capital regime |
 | 04 | [Backtest, Risk & Execution](docs/04-BACKTEST-RISK-EXECUTION.md) | Cost-realistic backtests, walk-forward, diagnostics, risk limits, order lifecycle, recovery, Break/Power semantics |
 | 05 | [Database & Dashboard](docs/05-DATABASE-DASHBOARD.md) | SQLite schema, retention, tab-by-tab dashboard, charts, tables, notifications, status bar |
-| 06 | [Security, Backup & Operations](docs/06-SECURITY-BACKUP-OPS.md) | Key handling, country/endpoint selection, trueIP/proxy, GitHub, tradingbackups, setup, recovery |
+| 06 | [Security, Backup & Operations](docs/06-SECURITY-BACKUP-OPS.md) | Key handling, country/endpoint selection, trueIP/proxy, GitHub, TradingBackups, setup, recovery |
 | 07 | [Testing, Milestones & Feature Register](docs/07-TESTING-MILESTONES.md) | Test plan, acceptance criteria, staged milestones, completion register rules |
 | 08 | [Decisions, Assumptions & Automation](docs/08-OPEN-QUESTIONS-AUTOMATION.md) | Recorded decisions, technical verifications, assumptions, limitations, every automated action and its guardrails |
 | 09 | [Implementation Log](docs/09-IMPLEMENTATION-LOG.md) | What was built, evidence, commands and deviations per milestone |

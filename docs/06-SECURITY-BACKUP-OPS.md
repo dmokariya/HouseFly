@@ -123,12 +123,12 @@ Live DB: `data/housefly.db` (WAL). Never sync the live DB file with Google Drive
 cloud sync can corrupt it.
 
 Backup destination:
-`/Users/dinesh/Documents/GitHub/tradingbackups/housefly/local/`
+`/Users/dinesh/Documents/TradingBackups/HouseFly/`
 
 Layout (as built):
 
 ```
-tradingbackups/housefly/local/
+TradingBackups/HouseFly/
 ├── housefly-2026-11-16T09-51-17-256Z.db          SQLite snapshot (VACUUM INTO)
 ├── housefly-2026-11-16T09-51-17-256Z.db.manifest.json
 │                                                   size, sha256, migrations, row counts,
@@ -196,7 +196,7 @@ CLI: `npm run backup-now` performs an audited backup using the same service.
     PowerStation; start HouseFly; verify `http://127.0.0.1:5001`.
 11. **Notifications:** grant macOS notification permission; send a test.
 12. **Backup:** run “Backup now,” verify the file and manifest in
-    `tradingbackups/housefly/local/`; confirm Google Drive sync externally.
+    `TradingBackups/HouseFly/`; confirm Google Drive sync externally.
 13. **Acceptance:** run the E2E suite and record results in the feature register.
 
 ---
@@ -257,7 +257,7 @@ CLI: `npm run backup-now` performs an audited backup using the same service.
 
 - Stop and remove the PowerStation entry.
 - `launchctl bootout gui/$(id -u)/com.housefly.server`; remove the plist.
-- Archive `data/` and `tradingbackups/housefly/` if desired.
+- Archive `data/` and `TradingBackups/HouseFly/` if desired.
 - Revoke the API key in Delta.
 - The app never deletes backups or audit data automatically.
 

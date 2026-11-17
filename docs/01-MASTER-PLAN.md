@@ -104,8 +104,9 @@ Full inventory and caveats: [02-DELTA-API.md](02-DELTA-API.md).
 - GitHub CLI authenticated as `dmokariya` with `repo` scope.
 - PowerStation installed at `/Users/dinesh/Documents/GitHub/PowerStation`; it starts/stops
   apps through launchd agents and checks ports only when its dashboard asks.
-- Backup root `/Users/dinesh/Documents/GitHub/tradingbackups` exists and already contains
-  a `lantern` app folder. Google Drive syncs this folder externally.
+- Backup root `/Users/dinesh/Documents/TradingBackups` (next to the GitHub folder, not
+  inside it) exists and already contains per-app folders such as `Lantern`. Google Drive
+  syncs this folder externally.
 - trueIP is an **HTTP proxy** (confirmed by the user). Delta REST/WS traffic must egress
   through it; the proxy credentials are secrets stored only in `.env`. The proxy password
   shared during planning should be rotated after setup.
