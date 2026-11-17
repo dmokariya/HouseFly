@@ -18,12 +18,33 @@ export function createScheduler({ logger }) {
     }
   }
 
+  /**
+   * First runs are deferred by one tick so bootstrap can return and the HTTP listener can
+   * bind before a heavy task (VACUUM INTO backup, market sync) blocks the event loop.
+   * Starting a process must never wait for the first backup to finish.
+   */
+  function scheduleFirstRun(task) {
+    if (!task.immediate) return;
+    setImmediate(() => {
+      if (startedAt) runTask(task);
+    });
+  }
+
   return {
-    register(name, everyMs, run, { immediate = false } = {}) {
+    register(name, everyMs, run, { immediate = true } = {}) {
       if (tasks.has(name)) throw new Error(`scheduler: task "${name}" already registered`);
-      tasks.set(name, { name, everyMs, run, timer: null, lastRun: null, lastError: null, lastResult: null });
-      if (startedAt && immediate) runTask(tasks.get(name));
+      tasks.set(name, {
+        name,
+        everyMs,
+        run,
+        immediate,
+        timer: null,
+        lastRun: null,
+        lastError: null,
+        lastResult: null,
+      });
       if (startedAt) {
+        scheduleFirstRun(tasks.get(name));
         const task = tasks.get(name);
         task.timer = setInterval(() => runTask(task), everyMs);
         task.timer.unref?.();
@@ -35,7 +56,7 @@ export function createScheduler({ logger }) {
       if (startedAt) return { running: true, startedAt };
       startedAt = Date.now();
       for (const task of tasks.values()) {
-        runTask(task);
+        scheduleFirstRun(task);
         task.timer = setInterval(() => runTask(task), task.everyMs);
         task.timer.unref?.();
       }

@@ -42,6 +42,10 @@ import { createBacktestService } from './backtest/service.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+// Give the dashboard time to load before a catch-up backup blocks the event loop with
+// VACUUM INTO (roughly 15s on a 445 MB database).
+const BOOT_BACKUP_GRACE_MS = 90_000;
+
 function readVersion(rootDir) {
   try {
     return JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')).version;
@@ -266,9 +270,29 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   scheduler.register('autotrader', 15_000, () => autoTrader.run());
   scheduler.register('edge', 900_000, () => edgeService.run());
   scheduler.register('risk', 30_000, () => risk.refresh());
-  scheduler.register('backup', config.app.backup.intervalMs, () =>
-    backups.runBackup({ trigger: 'scheduled' }),
+  // A boot must not wait for a backup: VACUUM INTO on a multi-hundred-MB database takes
+  // 15s+ and used to block the HTTP listener. The periodic task keeps the normal cadence;
+  // a backup that is already due is caught up shortly after the dashboard is loadable, and
+  // is skipped entirely after a quick restart.
+  const lastBackup = repos.backups.latest();
+  const backupDue =
+    !lastBackup || Date.now() - Number(lastBackup.ts) >= config.app.backup.intervalMs;
+  scheduler.register(
+    'backup',
+    config.app.backup.intervalMs,
+    () => backups.runBackup({ trigger: 'scheduled' }),
+    { immediate: false },
   );
+  if (backupDue) {
+    setTimeout(() => {
+      if (!scheduler.isRunning()) return;
+      try {
+        scheduler.runNow('backup');
+      } catch (err) {
+        logger.error('catch-up backup failed', { error: err.message });
+      }
+    }, BOOT_BACKUP_GRACE_MS);
+  }
   scheduler.register('vacuum', 86_400_000, () => {
     const last = repos.market.getSyncState('db:last_vacuum') || 0;
     if (Date.now() - last < 30 * 86_400_000) return { skipped: 'recent' };
