@@ -111,7 +111,7 @@ check(
       (m.depthUsd ?? 0) >= limits.perp.min_depth_usd &&
       (m.roundTripFeeBps ?? Infinity) <= limits.perp.max_round_trip_fee_bps &&
       (m.fundingBpsPer8h === null || m.fundingBpsPer8h <= limits.perp.max_funding_bps_per_8h) &&
-      (m.historyDays ?? 0) >= limits.perp.min_history_days
+      (m.historyDays ?? 0) >= (limits.perp.min_eligible_history_days ?? limits.perp.min_history_days)
     );
   }),
   `${eligiblePerps.length} eligible perps`,
@@ -125,7 +125,7 @@ check(
       (m.spreadBps ?? Infinity) <= limits.spot.max_spread_bps &&
       (m.depthInr ?? 0) >= limits.spot.min_depth_inr &&
       (m.feeBps ?? Infinity) <= limits.spot.max_fee_bps_per_side &&
-      (m.historyDays ?? 0) >= limits.spot.min_history_days
+      (m.historyDays ?? 0) >= (limits.spot.min_eligible_history_days ?? limits.spot.min_history_days)
     );
   }),
   `${eligibleSpots.length} eligible spot`,

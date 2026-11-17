@@ -233,3 +233,43 @@ test('hard-gate passers below the quality floor are watch-only', () => {
   assert.equal(rows[0].watch, true);
   assert.ok(rows[0].reasons.some((reason) => reason.gate === 'watch_only'));
 });
+
+test('history is tiered: 14-day hard gate, 30-day eligible floor', () => {
+  const base = {
+    products: [product({ symbol: 'NEWUSD' })],
+    tickers: new Map([
+      [
+        'NEWUSD',
+        ticker({
+          best_bid: 100,
+          best_ask: 100.1,
+          bid_size: 5000,
+          ask_size: 5000,
+          price: 100,
+          turnover_usd: 600_000,
+        }),
+      ],
+    ]),
+    limits: DEFAULT_UNIVERSE,
+  };
+  const young = scoreUniverse({
+    ...base,
+    candleStats: new Map([['NEWUSD', { days: 20, atrPct: 1.5 }]]),
+  });
+  assert.equal(young[0].eligible, false);
+  assert.equal(young[0].watch, true);
+  assert.ok(young[0].reasons.some((reason) => reason.gate === 'watch_only'));
+
+  const established = scoreUniverse({
+    ...base,
+    candleStats: new Map([['NEWUSD', { days: 45, atrPct: 1.5 }]]),
+  });
+  assert.equal(established[0].eligible, true);
+
+  const tooNew = scoreUniverse({
+    ...base,
+    candleStats: new Map([['NEWUSD', { days: 10, atrPct: 1.5 }]]),
+  });
+  assert.equal(tooNew[0].eligible, false);
+  assert.ok(tooNew[0].reasons.some((reason) => reason.gate === 'history_days'));
+});

@@ -186,8 +186,8 @@ quota; egress pinned and matched; Explorer lists all 50 operations and executes 
 [09-IMPLEMENTATION-LOG.md](09-IMPLEMENTATION-LOG.md):
 1,492 products stored; 200 crypto perps + 4 spot tradeable; 46 xStock excluded; 34-symbol
 90-day backfill = 540,309 candles; 204 universe rows with reasons; later widened to a
-26-perp + 4-spot eligible universe (plus 9 watch-only) after lowering liquidity gates to
-real Delta India books, backfilling the top 60 perps and adding a quality floor;
+27-perp + 4-spot eligible universe (plus 13 watch-only) after lowering liquidity gates to
+real Delta India books, backfilling the top 100 perps and adding a quality floor;
 regimes stored per closed 1h bar; Market tab renders live data. Spot correctly stays gated
 (thin INR books). Funding units were later proven and funding is now included in backtests (see the M11 follow-up).
 
@@ -488,6 +488,6 @@ verification) at each milestone; M1 is reflected below.
 | F73 | Explicit AutoTrader ON/OFF status | web/header | global | Verified | badge + action button + chips |
 | F74 | Today / all-time P&L strip | execution/web | global | Verified | realized + open, perps USD, spot INR |
 | F75 | Specific no-trade explanation | web/trades | Trades | Verified | Engine/Break/AutoTrader/last decision |
-| F76 | Wider liquid universe | market/universe | Market | Verified | 26 perps + 4 spot eligible, 9 watch |
+| F76 | Wider liquid universe | market/universe | Market | Verified | 27 perps + 4 spot eligible, 13 watch |
 | F77 | Configurable backfill breadth | market/sync | Market | Verified | top 30/60/100/150 perps |
 | F78 | Universe qualification audit | scripts/audit-universe | Market | Verified | gates, watch tier, rank, freshness |

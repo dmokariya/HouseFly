@@ -21,9 +21,10 @@ export const DEFAULT_UNIVERSE = {
     min_depth_usd: 500,
     max_round_trip_fee_bps: 10,
     max_funding_bps_per_8h: 15,
-    min_history_days: 60,
+    min_history_days: 14,
     min_eligible_turnover_usd: 500_000,
     max_eligible_spread_bps: 10,
+    min_eligible_history_days: 30,
   },
   spot: {
     max_eligible: 50,
@@ -31,9 +32,10 @@ export const DEFAULT_UNIVERSE = {
     max_spread_bps: 75,
     min_depth_inr: 100_000,
     max_fee_bps_per_side: 10,
-    min_history_days: 60,
+    min_history_days: 14,
     min_eligible_turnover_inr: 200_000,
     max_eligible_spread_bps: 75,
+    min_eligible_history_days: 30,
   },
   volatility_target_pct: 1.5,
 };
@@ -244,11 +246,13 @@ export function scoreUniverse({
       const qualityTurnover =
         marketType === 'perp' ? row.metrics.turnoverUsd : row.metrics.turnoverInr;
       const eligibleSpreadCap = gate.max_eligible_spread_bps;
+      const eligibleHistoryFloor = gate.min_eligible_history_days ?? gate.min_history_days;
       if (
         row.passedGates &&
         ((qualityTurnover ?? 0) < eligibleTurnoverFloor ||
           row.spread === null ||
-          row.spread > eligibleSpreadCap)
+          row.spread > eligibleSpreadCap ||
+          row.historyDays < eligibleHistoryFloor)
       ) {
         row.watch = true;
         row.reasons.push({
@@ -257,6 +261,8 @@ export function scoreUniverse({
           threshold: eligibleTurnoverFloor,
           spread: row.spread,
           maxSpread: eligibleSpreadCap,
+          historyDays: row.historyDays,
+          minHistoryDays: eligibleHistoryFloor,
         });
       }
       row.eligible = row.reasons.length === 0;

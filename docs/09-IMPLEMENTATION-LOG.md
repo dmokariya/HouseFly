@@ -741,16 +741,17 @@ The app was never BTC-only: all 200 tradeable perps and 4 INR spot pairs are sco
 narrow result came from institutional-style gates applied to Delta India’s actual books.
 
 - Perp gates widened to real liquidity: turnover ≥ **$200,000**, spread ≤ **15 bps**,
-  L1 depth ≥ **$500**, funding ≤ **15 bps/8h**, history ≥60 days, top **40** eligible.
+  L1 depth ≥ **$500**, funding ≤ **15 bps/8h**, history ≥14 days hard (≥30 days for
+  eligibility), top **40** eligible.
 - Spot gates widened to the INR books: turnover ≥ **₹200,000**, spread ≤ **75 bps**,
-  depth ≥ **₹100,000**, fee ≤10 bps/side, history ≥60 days.
-- Backfill coverage increased from top 30 to **top 60 perps** (plus all spot); the Market
-  tab exposes 30/60/100/150. The top-60 90-day run completed all 64 symbols.
+  depth ≥ **₹100,000**, fee ≤10 bps/side, history ≥14 days hard (≥30 days for eligibility).
+- Backfill coverage increased from top 30 to **top 100 perps** (plus all spot); the Market
+  tab exposes 30/60/100/150. The top-100 90-day run completed all 104 symbols.
 - Backtests now pick **eligible** perps first and default to a 20-perp panel (UI offers
   8/12/20/30).
-- Result: **30 eligible instruments — 26 perps + 4 spot** (from 10 perps + 0 spot), plus 9
-  watch-only perps. Eligible perps require ≥$500k turnover and ≤10 bps spread; watch-only
-  names remain scored and visible but cannot receive new positions.
+- Result: **31 eligible instruments — 27 perps + 4 spot** (from 10 perps + 0 spot), plus 13
+  watch-only perps. Eligible perps require ≥$500k turnover, ≤10 bps spread and ≥30 days of
+  history; watch-only names remain scored and visible but cannot receive new positions.
 - All 4 INR spot pairs are eligible, but their ~50 bps spreads keep their scores and
   allocations lower than the deepest perps.
 - `npm run audit-universe` re-checks every gate, the rank cap and the watch tier; the
@@ -760,13 +761,16 @@ narrow result came from institutional-style gates applied to Delta India’s act
 
 `npm run audit-universe` checks the latest snapshot against every configured gate.
 
-- Snapshot: 204 rows (200 perps + 4 spot); **30 eligible (26 perps + 4 spot)**, **9
+- Snapshot: 204 rows (200 perps + 4 spot); **31 eligible (27 perps + 4 spot)**, **13
   watch-only**, 0 rank-capped.
 - Gate failures (per symbol): turnover 153, history 143, spread 63, depth 3, funding 2.
   143 symbols fail more than one gate; the dominant blocker is missing 60-day history.
 - **All 12 hard checks pass**: weights sum to 1, no duplicate rows, every eligible row
   passes every gate, every ineligible row has a reason, scores are finite, watch rows
-  passed the hard gates, and backfill covers 61 symbols with ≥60 days.
+  passed the hard gates, and backfill covers 100 symbols with ≥60 days.
+- History is tiered: 14-day hard gate, 30-day eligible floor. Delta has ~90 days for the
+  top-100 perps; genuinely new listings (e.g. JCT ~24 days) remain watch-only until they
+  age. External OHLCV providers exist but are not Delta-specific, so they are not mixed in.
 - Warnings: live spread caps (10/25 bps) are stricter than universe eligibility
   (15/75 bps); this is intentional while live is locked, but must be aligned before live
   arming. Spot fees sit exactly at the 10 bps/side cap. Nine watch-only names are visible
