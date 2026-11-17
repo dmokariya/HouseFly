@@ -118,10 +118,10 @@ test('power lifecycle, refresh and audit chain', async (t) => {
   assert.equal(chain.ok, true);
 });
 
-test('restart auto-starts the engine but never AutoTrader', async (t) => {
+test('restart preserves the user AutoTrader choice', async (t) => {
   const root = makeTempRoot();
   const first = await bootFrom(root);
-  await json(first.base, '/api/power', { method: 'POST', body: JSON.stringify({ action: 'on' }) });
+  await json(first.base, '/api/autotrader', { method: 'POST', body: JSON.stringify({ action: 'start' }) });
   await first.app.close();
 
   const second = await bootFrom(root);
@@ -131,7 +131,7 @@ test('restart auto-starts the engine but never AutoTrader', async (t) => {
   });
   const { body } = await json(second.base, '/api/status');
   assert.equal(body.status.power.power, 'on');
-  assert.equal(body.status.autoTrader, 'off');
+  assert.equal(body.status.autoTrader, 'on');
   assert.ok(body.status.data.migrations >= 11);
   const bootRows = second.app.context.db
     .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'app_boot'")

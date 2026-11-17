@@ -492,3 +492,5 @@ verification) at each milestone; M1 is reflected below.
 | F77 | Configurable backfill breadth | market/sync | Market | Verified | top 30/60/100/150 perps |
 | F78 | Universe qualification audit | scripts/audit-universe | Market | Verified | gates, watch tier, rank, freshness |
 | F79 | AutoTrader universe eligibility | engine/autotrader | Trades | Verified | gated/watch signals cannot enter |
+| F80 | Live dashboard refresh | web | global | Verified | active view every 5s, input-safe |
+| F81 | AutoTrader user-intent persistence | engine/autotrader | global | Verified | survives boot/Break/power/risk |

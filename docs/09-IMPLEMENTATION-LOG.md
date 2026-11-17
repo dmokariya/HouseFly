@@ -35,7 +35,8 @@ updated at the same time.
   Power OFF after reboot, risk hash verified, audit history preserved.
 - SAFE MODE: appending one byte to `config/risk-limits.json` produces
   `risk_hash_mismatch`, forces Power OFF and rejects Power ON with `SAFE_MODE` (`409`).
-- Restart: migrations stay at 1, no duplicate schema; background work resumes with the process and AutoTrader stays OFF.
+- Restart: migrations stay at 1, no duplicate schema; background work resumes and AutoTrader
+  restores the user's last choice. Break and risk events no longer flip the toggle.
 - Headless screenshot captured at `/tmp/housefly-m1.png` for visual review.
 
 ### Decisions taken during implementation
@@ -788,3 +789,19 @@ that AutoTrader filtered by shadow status and side but not by the signal's unive
   remaining positions (MUSD ×2, SOPHUSD, EVAAUSD) are universe-eligible.
 - Regression test added. Signal/decision evidence still records gated instruments; only
   entries are blocked.
+
+---
+
+## Dynamic dashboard and AutoTrader persistence (2026-11-17)
+
+- The dashboard now refreshes the active view every 5 seconds in addition to status/P&L.
+  Market, Strategies, Edge, Trades, Wallet and Logs update without pressing Refresh.
+  Refresh pauses when the tab is hidden, a dialog is open, or an input/select is focused.
+- AutoTrader is now a persisted **user intent**:
+  - boot restores the last `auto_trader` state (ON stays ON, OFF stays OFF);
+  - Break no longer switches it off — it blocks entries while active and resumes after;
+  - Power OFF/ON no longer switches it off;
+  - risk breaches halt/suspend entries but leave the toggle ON;
+  - only the user toggle or the typed emergency stop turns it off.
+- Regression tests cover Break not flipping the toggle and restart persistence.
+- **131/131 tests pass.**

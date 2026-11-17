@@ -199,8 +199,9 @@ On every server start:
 2. Run database migrations; verify integrity.
 3. Verify risk-limit file hash against the approved version. If tampered and not approved,
    start in **SAFE MODE**: dashboard available, Power forced OFF, red banner, audit entry.
-4. Restore `app_state`. The process starts with background work ON; AutoTrader stays OFF and
-the mode returns to Paper unless it was already Paper.
+4. Restore `app_state`. The process starts with background work ON. AutoTrader keeps the
+user's last choice across restarts (ON stays ON, OFF stays OFF); power/Break/risk gates
+still block entries. The mode returns to Paper unless it was already Paper.
 5. Reconcile with Delta if a key is configured:
    - active orders, order history, positions, balances, fills;
    - match local orders by `client_order_id` and exchange order id;

@@ -7,7 +7,7 @@ const ACTIONS = new Set(['exit', 'continue', 'manual']);
  * before Break starts. Exit Now closes it; Continue keeps automated exits; Manual stops
  * automated exits and allows close-only control.
  */
-export function createBreakEngine({ repos, audit, execution, autoTrader, logger, notifier = null }) {
+export function createBreakEngine({ repos, audit, execution, logger, notifier = null }) {
   function active() {
     return repos.break.active();
   }
@@ -45,7 +45,6 @@ export function createBreakEngine({ repos, audit, execution, autoTrader, logger,
       );
     }
 
-    autoTrader.stop({ actor: 'break' });
     const sessionId = repos.break.start();
     const closed = [];
     try {

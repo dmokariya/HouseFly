@@ -243,6 +243,19 @@ test('AutoTrader refuses to start while Power is OFF or Break is active', (t) =>
   assert.throws(() => ctx.autoTrader.start(), (err) => err.code === 'BREAK_ACTIVE');
 });
 
+test('Break does not turn AutoTrader off', (t) => {
+  const { ctx } = bootPaper(t);
+  ctx.autoTrader.start({ actor: 'test' });
+  const position = ctx.broker.open({
+    symbol: 'BTCUSD', side: 'long', qty: 100, strategyId: 'S01', signalId: 31, stop: 95, target: 110,
+  });
+  ctx.breakEngine.start({
+    dispositions: [{ positionId: position.position.id, action: 'continue' }],
+  });
+  assert.equal(ctx.autoTrader.isOn(), true);
+  assert.equal(ctx.autoTrader.run().skipped, 'break');
+});
+
 test('position manager closes on stop, target and time', (t) => {
   const { ctx } = bootPaper(t);
   const long = ctx.broker.open({

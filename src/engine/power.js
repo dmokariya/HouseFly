@@ -60,7 +60,9 @@ export function createPowerEngine({
       const savedMode = appState.get('mode', 'paper');
       state.mode = savedMode === 'live' ? 'paper' : savedMode; // live can never boot silently
       state.power = 'off';
-      state.autoTrader = 'off';
+      // AutoTrader is a user intent, not a boot default. It stays ON across restarts
+      // until the user turns it off; power/break/risk gates still block entries.
+      state.autoTrader = appState.get('auto_trader', 'off') === 'on' ? 'on' : 'off';
       state.since = Date.now();
       persist();
       audit.append({

@@ -185,7 +185,6 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     repos,
     audit: repos.audit,
     execution,
-    autoTrader: { stop: (options) => autoTrader?.stop(options) },
     logger,
     notifier,
   });
@@ -198,7 +197,6 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     safeMode,
     onPowerOn: () => connections.start(),
     onPowerOff: () => {
-      autoTrader?.stop({ actor: 'power_off' });
       connections.stop();
       backtests?.close();
     },

@@ -5,6 +5,8 @@ const ui = {
   timer: null,
   refreshMs: 5000,
   toastTimer: null,
+  view: 'overview',
+  refreshing: false,
 };
 
 const explorer = {
@@ -449,10 +451,39 @@ async function loadAudit() {
 }
 
 /* ---------- views ---------- */
+async function refreshActiveView() {
+  if (document.visibilityState !== 'visible') return;
+  if (document.querySelector('dialog[open]')) return;
+  const tag = document.activeElement?.tagName;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(tag)) return;
+  try {
+    if (ui.view === 'market' && market.loaded) await reloadMarket();
+    else if (ui.view === 'strategies' && strategies.loaded) await reloadStrategies();
+    else if (ui.view === 'edge') await loadEdge();
+    else if (ui.view === 'trades') await loadTrades();
+    else if (ui.view === 'wallet') await loadWallet();
+    else if (ui.view === 'logs') await loadLogs();
+  } catch {
+    /* the next cycle retries; keep the dashboard alive */
+  }
+}
+
+async function refreshTick() {
+  if (ui.refreshing) return;
+  ui.refreshing = true;
+  try {
+    await load({ quiet: true });
+    await refreshActiveView();
+  } finally {
+    ui.refreshing = false;
+  }
+}
+
 function switchView(name) {
   const target = ['explorer', 'market', 'strategies', 'trades', 'wallet', 'edge', 'settings', 'logs'].includes(name)
     ? name
     : 'overview';
+  ui.view = target;
   for (const button of document.querySelectorAll('.tab')) {
     button.classList.toggle('is-active', button.dataset.view === target);
   }
@@ -2740,7 +2771,7 @@ async function openBreakFlow() {
   if (ui.data?.break) {
     try {
       await api('/api/break/resume', { method: 'POST', body: '{}' });
-      toast('Break ended. AutoTrader stays off until you start it.');
+      toast('Break ended. AutoTrader state is unchanged.');
       await load({ quiet: true });
       if (!$('view-trades').classList.contains('hidden')) await loadTrades();
     } catch (err) {
@@ -3113,8 +3144,8 @@ function wire() {
       clearInterval(ui.timer);
       ui.timer = null;
     } else if (!ui.timer) {
-      ui.timer = setInterval(() => load({ quiet: true }), ui.refreshMs);
-      load({ quiet: true });
+      ui.timer = setInterval(refreshTick, ui.refreshMs);
+      refreshTick();
     }
   });
 }
@@ -3128,4 +3159,4 @@ setInterval(tickClock, 1000);
 wire();
 switchView(location.hash.replace('#', '') || 'overview');
 load();
-ui.timer = setInterval(() => load({ quiet: true }), ui.refreshMs);
+ui.timer = setInterval(refreshTick, ui.refreshMs);
