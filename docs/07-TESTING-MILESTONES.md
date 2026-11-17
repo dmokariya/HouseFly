@@ -491,3 +491,4 @@ verification) at each milestone; M1 is reflected below.
 | F76 | Wider liquid universe | market/universe | Market | Verified | 27 perps + 4 spot eligible, 13 watch |
 | F77 | Configurable backfill breadth | market/sync | Market | Verified | top 30/60/100/150 perps |
 | F78 | Universe qualification audit | scripts/audit-universe | Market | Verified | gates, watch tier, rank, freshness |
+| F79 | AutoTrader universe eligibility | engine/autotrader | Trades | Verified | gated/watch signals cannot enter |

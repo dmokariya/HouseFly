@@ -362,3 +362,33 @@ test('paper funding accrues at interval boundaries and settles to the wallet', (
   assert.ok(closed.funding_paid > 0, 'closed trade keeps its funding record');
   assert.ok(closed.net_pnl <= closed.gross_pnl);
 });
+
+test('AutoTrader ignores signals from instruments outside the eligible universe', (t) => {
+  const { ctx } = bootPaper(t);
+  ctx.autoTrader.start({ actor: 'test' });
+  ctx.repos.strategies.insertSignal({
+    ts: Date.now(),
+    bar_ts: Date.now(),
+    strategy_id: 'S11',
+    version: '1.0.0',
+    symbol: 'GATEDUSD',
+    market_type: 'perp',
+    regime: 'SIDEWAYS',
+    regime_confidence: 0.5,
+    eligible: 0,
+    side: 'short',
+    entry: 1,
+    stop: 1.1,
+    target: 0.8,
+    rr: 2,
+    time_stop_hours: 24,
+    mode: 'shadow',
+    status: 'shadow',
+    reasons_json: '[]',
+    features_json: '{}',
+  });
+  const result = ctx.autoTrader.run();
+  assert.equal(result.opened, 0);
+  assert.equal(ctx.repos.positions.openCount(), 0);
+  assert.ok(result.rejected.some((row) => row.reason === 'not_universe_eligible'));
+});

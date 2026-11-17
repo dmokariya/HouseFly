@@ -775,3 +775,16 @@ narrow result came from institutional-style gates applied to Delta India’s act
   (15/75 bps); this is intentional while live is locked, but must be aligned before live
   arming. Spot fees sit exactly at the 10 bps/side cap. Nine watch-only names are visible
   but blocked from new positions.
+
+### AutoTrader universe-eligibility fix — 2026-11-17
+
+The first AutoTrader run exposed a process bug: it opened a paper position in `IRYSUSD`
+even though the signal had `eligible=0` ($24.7k turnover, 20 bps spread). The cause was
+that AutoTrader filtered by shadow status and side but not by the signal's universe flag.
+
+- AutoTrader now rejects `eligible !== 1` signals with `not_universe_eligible`; gated and
+  watch-only instruments no longer receive new paper entries.
+- The invalid IRYSUSD paper position was closed manually (net −$5.90 paper). The four
+  remaining positions (MUSD ×2, SOPHUSD, EVAAUSD) are universe-eligible.
+- Regression test added. Signal/decision evidence still records gated instruments; only
+  entries are blocked.

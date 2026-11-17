@@ -44,9 +44,9 @@ export function createAutoTrader({ appState, audit, repos, execution, breakEngin
     if (breakEngine.active()) return { skipped: 'break' };
 
     const cutoff = Date.now() - 20 * 60_000;
-    // Paper mode trades every shadow entry that passed the regime/market filters, including
-    // cells that are not live-eligible yet. This is how spot and gated cells collect forward
-    // evidence. Live eligibility remains a hard requirement for real orders in M8.
+    // Paper mode trades shadow entries that passed the regime/market filters AND the
+    // current universe eligibility gate. Gated/watch-only instruments never receive new
+    // paper entries; they can still collect signal/decision evidence.
     const signals = repos.strategies
       .listSignals({ limit: 300 })
       .filter(
@@ -64,6 +64,10 @@ export function createAutoTrader({ appState, audit, repos, execution, breakEngin
       const key = `${signal.strategy_id}|${signal.symbol}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      if (Number(signal.eligible) !== 1) {
+        rejected.push({ signal: signal.id, symbol: signal.symbol, reason: 'not_universe_eligible' });
+        continue;
+      }
       if (repos.orders.bySignal(signal.id)) continue;
       if (opened.length >= 3) break;
       const result = execution.openFromSignal(signal, { actor: 'autotrader' });
