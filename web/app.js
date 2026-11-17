@@ -142,7 +142,14 @@ function renderBanner(status) {
       banner.classList.remove('hidden');
       banner.classList.add('warn');
       const wallets = idle.map((row) => (row.wallet === 'perp' ? 'perps' : 'spot')).join(' + ');
-      banner.textContent = `IDLE CAPITAL — live allocation is 0% for ${wallets}: no live-eligible cell. Paper evidence continues; no real capital is deployed.`;
+      banner.textContent =
+        `IDLE CAPITAL — live allocation is 0% for ${wallets}. No cell has passed the live ` +
+        `gates yet (100 paper trades over 28 days plus all Edge gates). This does not block ` +
+        `paper trading, and backtest-only cells cannot qualify. No real capital is deployed.`;
+      banner.title =
+        'Live allocation requires: paper source, >=100 paper trades, >=28 paper days, ' +
+        'positive expectancy and LCB, friction >=3x, PF >=1.2, max DD <=20%, ' +
+        'consistency >=0.5, stability >=0.5, allowed regime, top-50% rank, and 3 daily passes.';
       return;
     }
     banner.classList.add('hidden');
@@ -1374,7 +1381,10 @@ function renderEdge() {
         const detail = row.details || {};
         return `${wallet} (${row.reason || 'no eligible cells'}, day ${detail.daysEligible ?? 0}${detail.rampRemaining ? `, ramp ${detail.rampRemaining}` : ''})`;
       })
-      .join(' + ')}. No cell passes the live gates. Paper evidence continues.`;
+      .join(' + ')}. Paper evidence continues; this only affects live allocation, not paper entries.`;
+    idleBanner.title =
+      'A cell needs 100 paper trades over 28 days and every Edge gate before live allocation ' +
+      'starts. Backtest cells are evidence only and never qualify.';
   } else {
     idleBanner.classList.add('hidden');
   }
