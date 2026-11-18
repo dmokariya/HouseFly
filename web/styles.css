@@ -283,6 +283,7 @@ dialog input {
 /* ---------- tabs ---------- */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   width: 100%;
   max-width: 1180px;
@@ -556,8 +557,9 @@ dialog input {
 .candle-table th:first-child, .candle-table td:first-child { text-align: left; }
 
 /* ---------- strategies ---------- */
-.strategies { display: grid; gap: 12px; max-width: 1180px; margin: 0 auto; }
-.strategies-grid { display: grid; gap: 12px; }
+.strategies { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 1180px; margin: 0 auto; }
+.strategies > *, .panel-like { min-width: 0; }
+.strategies-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .panel-like {
   border: 1px solid var(--border-soft);
   border-radius: var(--radius);
@@ -582,6 +584,7 @@ dialog input {
 
 /* ---------- backtests ---------- */
 .bt-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.bt-controls-top { margin-top: 10px; }
 .bt-runs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .bt-run {
   border: 1px solid var(--border-soft);

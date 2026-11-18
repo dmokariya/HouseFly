@@ -284,6 +284,8 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     { immediate: false },
   );
   if (backupDue) {
+    // Unref'd: a pending catch-up must never keep the process (or a test runner) alive
+    // after shutdown. The scheduler still runs it at the normal cadence.
     setTimeout(() => {
       if (!scheduler.isRunning()) return;
       try {
@@ -291,7 +293,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
       } catch (err) {
         logger.error('catch-up backup failed', { error: err.message });
       }
-    }, BOOT_BACKUP_GRACE_MS);
+    }, BOOT_BACKUP_GRACE_MS).unref?.();
   }
   scheduler.register('vacuum', 86_400_000, () => {
     const last = repos.market.getSyncState('db:last_vacuum') || 0;

@@ -79,9 +79,10 @@ a silent workaround.
 
 ### 2.4 End-to-end UI tests (Playwright, system Chrome, dev only)
 
-- Dashboard loads with Power OFF; no WS/timers (verify via network/CPU instrumentation
-  endpoint).
-- Power ON → status changes, data appears; Power OFF → workers stop, dashboard remains.
+- Dashboard loads with the engine following the process lifecycle (PowerStation-only
+  control; no in-app Power button).
+- PowerStation stop → workers stop; start → data appears; the dashboard remains served
+  while the process runs.
 - AutoTrader Start/Stop changes only the entry loop.
 - Paper trade lifecycle: signal → order → fill → position → MFE/MAE → close → history →
   edge update, for both perps and spot.
@@ -93,6 +94,16 @@ a silent workaround.
 - Strategies/Regimes tab, Edge Scorecard, Paper Wallet deposit/withdraw, API Explorer GET,
   Logs filters, Settings risk editor (typed confirmation), notifications.
 - No console errors; no layout overflow at 1280px and 390px widths.
+
+**Status (2026-11-18):** a repeatable smoke suite now lives in
+`test/e2e/dashboard.test.js` and runs with `npm test` (or `npm run test:e2e`) against
+system Chrome through the dev-only `playwright-core` dependency; no browser download is
+needed, and the test skips cleanly when Chrome is absent. It covers the shell, engine ON
+with no in-app Power button, all nine tabs, the AutoTrader toggle, Break
+open/cancel/start/resume, Refresh, the API Explorer inventory, a console-error-free CSP
+(including dialog forms), and no horizontal overflow for every tab at 1280px and 390px.
+The deeper paper-lifecycle, wallet/TDS and typed-confirmation flows remain manual until
+scripted.
 
 ### 2.5 Recovery and chaos tests
 

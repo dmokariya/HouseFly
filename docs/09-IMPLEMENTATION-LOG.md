@@ -805,3 +805,39 @@ that AutoTrader filtered by shadow status and side but not by the signal's unive
   - only the user toggle or the typed emergency stop turns it off.
 - Regression tests cover Break not flipping the toggle and restart persistence.
 - **131/131 tests pass.**
+
+---
+
+## Browser E2E layer and shutdown-timer fix (2026-11-18)
+
+### Built
+
+- `test/e2e/dashboard.test.js` — real-Chrome smoke suite via `playwright-core` (dev
+  dependency, system Chrome, no browser download; skips cleanly if Chrome is absent).
+  Boots the app against a sandboxed temp root with networking disabled, then drives the
+  dashboard: shell/engine state, no in-app Power button, all nine tabs and hashes,
+  AutoTrader toggle reflected in the API, Break open → cancel → start → resume, Refresh,
+  the 50-operation API Explorer, clean console/page/request logs, and no horizontal
+  overflow for every tab at 1280px and 390px.
+- `npm test` now includes the E2E file; `npm run test:e2e` runs it alone.
+- `docs/07 §2.4` records what the automated layer covers and what stays manual.
+
+### Found and fixed by the new layer
+
+- **CSP violation:** the Settings live-gate controls used an inline `style="margin-top:
+  10px"`, which the static handler's `style-src 'self'` blocks. Replaced with the
+  `.bt-controls-top` class; the page now loads with zero console errors.
+- **Mobile overflow:** the nine-tab bar did not wrap at 390px, and the single-column
+  `.strategies` grid expanded to its widest child's min-content (694px of overflow in
+  Trades). The tab bar now wraps, and the stack uses `minmax(0, 1fr)` with `min-width: 0`
+  on panels; every tab fits at 390px and 1280px.
+- **90-second test hang:** the boot catch-up backup timer was a normal `setTimeout`, so
+  every integration test process stayed alive for `BOOT_BACKUP_GRACE_MS` after finishing.
+  It is now `unref()`'d; the scheduler cadence is unchanged.
+
+### Verification
+
+- `npm test` → **140/140 pass, 0 fail, 9.4s** (was 131 tests in 182s).
+- `npm run test:e2e` → **9/9 subtests pass**; console errors, page errors and failed
+  requests are all asserted empty.
+- `npm run audit` → clean.
