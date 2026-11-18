@@ -989,7 +989,8 @@ A read-only health review was followed by fixes and an operational pass.
 
 - Market top-up: 30 days for 100 perps + 4 INR spot (104 symbols), three times around
   the restart (including a final pass after the 04:00 UTC bar close). 104/104 each time,
-  no symbol errors; final closed bars are 1h `03:00` and 15m `03:45` UTC.
+  no symbol errors; final closed bars are 1h `03:00` and 15m `03:45` UTC. Future bars are
+  advanced by the scheduled `candles` task below; the manual pass remains for rebuilds.
 - Fresh verified backup: `housefly-2026-11-18T03-46-49-945Z.db`, SHA-256
   `eac23ccf…`, integrity ok, 13 migrations, manifest written.
 - Only two of the 32 registered snapshots exist on disk; the rest were removed outside
@@ -1009,3 +1010,19 @@ A read-only health review was followed by fixes and an operational pass.
 - Post-restart runner at 03:52:36 emitted a 15m signal on the closed 03:30 bar, not the
   forming 03:45 bar; the repository exposes both `time_stop_hours` and `timeStopHours`.
 - Audit chain re-verified after the repair and drill entries (201 rows).
+
+## Scheduled incremental candle top-up (2026-11-18)
+
+The manual 30-day backfill now has a scheduled gap-only companion.
+
+- Scheduler task `candles` every 5 minutes (`src/market/topup.js`), covering the same
+  candidates as the manual backfill (top 100 perps by turnover + all spot) and the
+  `FUNDING:` / `MARK:` / `OI:` 1h series for perps.
+- A series is requested only when the bar after the last stored one has closed, so the
+  steady-state request rate is one per series per bar period, not 500+ per tick.
+- It skips a running manual backfill and never overlaps itself; per-series failures are
+  logged and counted without aborting the pass.
+- The last summary is stored in `sync_state.candles:last_topup`, exposed at
+  `/api/market/summary`, and the task is visible in the `/api/status` scheduler list.
+- Verified by 5 unit tests (gap-only fetch, spot vs perp extras, no-history skip, error
+  isolation, overlap) plus the scheduler-registration assertion; total **159/159 pass**.

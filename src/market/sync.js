@@ -3,6 +3,7 @@ import { atr } from './indicators.js';
 import { normalizeProduct, normalizeTicker } from './products.js';
 import { DEFAULT_UNIVERSE, scoreUniverse } from './universe.js';
 import { backfillRange, closedCandles } from './candles.js';
+import { createCandleTopUp } from './topup.js';
 
 const UNIVERSE_SYNC_KEY = 'universe:last';
 const BACKFILL_KEY = 'backfill:last';
@@ -10,6 +11,7 @@ const BACKFILL_KEY = 'backfill:last';
 export function createMarketSync({ client, repos, logger, universeLimits = DEFAULT_UNIVERSE }) {
   const db = repos.market;
   let backfillJob = null;
+  const candleTopUp = createCandleTopUp({ client, repo: db, logger });
 
   async function fetchAllProducts() {
     const products = [];
@@ -283,6 +285,25 @@ export function createMarketSync({ client, repos, logger, universeLimits = DEFAU
     return backfillJob || db.getSyncState(BACKFILL_KEY);
   }
 
+  /**
+   * Gap-only top-up for the scheduled task. A manual backfill still owns full-history
+   * rebuilds; this only advances each series to the next closed bar.
+   */
+  async function topUpCandles({ maxPerps = 100, now = Date.now() } = {}) {
+    if (backfillJob?.running) return { at: now, ran: false, skipped: 'backfill_running' };
+    const candidates = candidatesForBackfill(maxPerps);
+    const summary = await candleTopUp.run({ candidates, now });
+    if (summary.ran) {
+      db.setSyncState('candles:last_topup', summary);
+      if (summary.requests > 0) logger.info('candle top-up', summary);
+    }
+    return summary;
+  }
+
+  function candleTopUpStatus() {
+    return db.getSyncState('candles:last_topup');
+  }
+
   function marketView(marketType = null) {
     const universe = db.latestUniverse(marketType);
     const tickers = new Map(db.listTickers().map((ticker) => [ticker.symbol, ticker]));
@@ -340,6 +361,8 @@ export function createMarketSync({ client, repos, logger, universeLimits = DEFAU
     runBackfill,
     startBackfill,
     backfillStatus,
+    topUpCandles,
+    candleTopUpStatus,
     marketView,
     candidatesForBackfill,
   };

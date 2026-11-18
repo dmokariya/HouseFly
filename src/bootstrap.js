@@ -287,6 +287,12 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     connections.subscribeTickers(eligible);
     return summary;
   });
+  scheduler.register(
+    'candles',
+    300_000,
+    () => market.topUpCandles(),
+    { immediate: false },
+  );
   scheduler.register('strategies', 300_000, () => runner.runNow());
   scheduler.register('positions', 5_000, () => execution.manage());
   scheduler.register('autotrader', 15_000, () => autoTrader.run());

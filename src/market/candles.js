@@ -75,6 +75,7 @@ export async function backfillRange({
   resolution,
   startMs,
   endMs,
+  now = Date.now(),
   onProgress = null,
 }) {
   const seconds = RESOLUTION_SECONDS[resolution];
@@ -89,7 +90,7 @@ export async function backfillRange({
 
   while (cursor < endMs) {
     const windowEnd = Math.min(cursor + windowMs, endMs);
-    const rows = await fetchCandles(client, { symbol, resolution, startMs: cursor, endMs: windowEnd });
+    const rows = await fetchCandles(client, { symbol, resolution, startMs: cursor, endMs: windowEnd, now });
     requests += 1;
     received += rows.length;
     for (const row of rows) seen.set(row.ts, row);

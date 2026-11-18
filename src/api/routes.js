@@ -793,6 +793,7 @@ export function createApiRouter(context) {
               eligible: universe.rows.filter((row) => row.eligible).length,
             },
             lastRefresh: repos.market.getSyncState('market:last_refresh'),
+            candles: repos.market.getSyncState('candles:last_topup'),
             backfill: context.market.backfillStatus(),
             candleRows: db.prepare('SELECT COUNT(*) AS n FROM candles').get().n,
             tickers: db.prepare('SELECT COUNT(*) AS n FROM ticker_snapshots').get().n,

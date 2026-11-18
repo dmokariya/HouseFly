@@ -97,6 +97,10 @@ test('power lifecycle, refresh and audit chain', async (t) => {
   assert.equal(on.body.power.power, 'on');
   assert.equal(on.body.power.scheduler.running, true);
   assert.ok(on.body.power.scheduler.tasks.length >= 2);
+  assert.ok(
+    on.body.power.scheduler.tasks.some((task) => task.name === 'candles'),
+    'scheduled candle top-up must be registered',
+  );
 
   const refreshed = await json(base, '/api/refresh', { method: 'POST', body: '{}' });
   assert.equal(refreshed.res.status, 200);
