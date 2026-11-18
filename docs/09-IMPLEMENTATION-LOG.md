@@ -493,7 +493,7 @@ verified against the real database and the approved backup folder.
 
 ### Live verification
 
-- Backup written to `/Users/dinesh/Documents/TradingBackups/HouseFly/`:
+- Backup written to `/Users/dinesh/Dashboard/TradingBackups/HouseFly/`:
   `housefly-2026-11-16T09-51-17-256Z.db` — **233 MB**, sha256 recorded, integrity **ok**.
 - Verify: integrity ok, hash match, **11 migrations**, counts included (positions 2, orders 4,
   signals 16, backtest trades 126,970).

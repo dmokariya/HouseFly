@@ -19,7 +19,7 @@ mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 
 # Generate destination plist dynamically with current user and node paths
 sed -e "s|/opt/homebrew/bin/node|$NODE_BIN|g" \
-    -e "s|/Users/dinesh/Documents/GitHub/HouseFly|$ROOT|g" \
+    -e "s|/Users/dinesh/Documents/Apps/HouseFly|$ROOT|g" \
     -e "s|/Users/dinesh/Library/Logs|$HOME/Library/Logs|g" \
     "$SRC" > "$DEST"
 

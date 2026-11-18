@@ -29,7 +29,7 @@
     "refreshMs": 5000
   },
   "backup": {
-    "dir": "~/Documents/TradingBackups/HouseFly",
+    "dir": "~/Library/Application Support/HouseFly/backups",
     "retentionCount": 14,
     "intervalMs": 21600000
   }

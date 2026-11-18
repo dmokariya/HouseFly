@@ -102,9 +102,9 @@ Full inventory and caveats: [02-DELTA-API.md](02-DELTA-API.md).
 - SQLite CLI `3.54.0`.
 - Port `5001` is free.
 - GitHub CLI authenticated as `dmokariya` with `repo` scope.
-- PowerStation installed at `/Users/dinesh/Documents/GitHub/PowerStation`; it starts/stops
+- PowerStation installed at `/Users/dinesh/Documents/Apps/PowerStation`; it starts/stops
   apps through launchd agents and checks ports only when its dashboard asks.
-- Backup root `/Users/dinesh/Documents/TradingBackups` (next to the GitHub folder, not
+- Backup root `/Users/dinesh/Dashboard/TradingBackups` (next to the GitHub folder, not
   inside it) exists and already contains per-app folders such as `Lantern`. Google Drive
   syncs this folder externally.
 - trueIP is an **HTTP proxy** (confirmed by the user). Delta REST/WS traffic must egress
@@ -432,7 +432,7 @@ HouseFly will provide:
 
 - `launchd/com.housefly.server.plist` with:
   - `Label` = `com.housefly.server`
-  - `ProgramArguments` = `/opt/homebrew/bin/node /Users/dinesh/Documents/GitHub/HouseFly/src/server.js`
+  - `ProgramArguments` = `/opt/homebrew/bin/node /Users/dinesh/Documents/Apps/HouseFly/src/server.js`
   - `WorkingDirectory` = HouseFly
   - `RunAtLoad=false`, `KeepAlive=false`, `ProcessType=Background`, `ThrottleInterval=10` (only PowerStation starts/stops the app; nothing restarts it automatically)
   - logs under `~/Library/Logs/housefly.log`
@@ -444,7 +444,7 @@ HouseFly will provide:
   "id": "housefly",
   "name": "HouseFly",
   "desc": "Delta India crypto trading (paper-first)",
-  "dir": "/Users/dinesh/Documents/GitHub/HouseFly",
+  "dir": "/Users/dinesh/Documents/Apps/HouseFly",
   "start": "node src/server.js",
   "port": 5001,
   "links": [{ "label": "App", "url": "http://localhost:5001" }],

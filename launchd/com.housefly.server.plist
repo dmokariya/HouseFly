@@ -18,7 +18,7 @@
 	<key>ProgramArguments</key>
 	<array>
 		<string>/opt/homebrew/bin/node</string>
-		<string>/Users/dinesh/Documents/GitHub/HouseFly/src/server.js</string>
+		<string>/Users/dinesh/Documents/Apps/HouseFly/src/server.js</string>
 	</array>
 	<key>RunAtLoad</key>
 	<false/>
@@ -29,6 +29,6 @@
 	<key>ThrottleInterval</key>
 	<integer>10</integer>
 	<key>WorkingDirectory</key>
-	<string>/Users/dinesh/Documents/GitHub/HouseFly</string>
+	<string>/Users/dinesh/Documents/Apps/HouseFly</string>
 </dict>
 </plist>

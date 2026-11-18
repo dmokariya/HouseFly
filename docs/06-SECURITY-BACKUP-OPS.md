@@ -8,7 +8,7 @@
 
 ### 1.1 Storage
 
-- Keys live only in `/Users/dinesh/Documents/GitHub/HouseFly/.env`.
+- Keys live only in `/Users/dinesh/Documents/Apps/HouseFly/.env`.
 - `.env` is in `.gitignore` and is never copied into backups, logs, reports, the browser,
   or GitHub.
 - `.env.example` contains names and comments only.
@@ -106,7 +106,7 @@ egress IP as seen by Delta.
 
 ### 2.1 Code on GitHub
 
-- Local repo: `/Users/dinesh/Documents/GitHub/HouseFly`.
+- Local repo: `/Users/dinesh/Documents/Apps/HouseFly`.
 - Private GitHub repo: `dmokariya/HouseFly` (to be created with approval; `gh` is
   authenticated with `repo` scope).
 - `.gitignore` excludes `.env`, `data/`, `node_modules/`, logs, DB, backups, reports with
@@ -124,7 +124,7 @@ Live DB: `data/housefly.db` (WAL). Never sync the live DB file with Google Drive
 cloud sync can corrupt it.
 
 Backup destination:
-`/Users/dinesh/Documents/TradingBackups/HouseFly/`
+`/Users/dinesh/Dashboard/TradingBackups/HouseFly/`
 
 Layout (as built):
 
