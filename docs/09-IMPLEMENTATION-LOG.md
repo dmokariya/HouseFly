@@ -956,3 +956,56 @@ trading path, risk limit or strategy rule was changed.
 - Real 365-day run completed in ~3m38s; 0 live-eligible is now explained by economics
   (zero gross edge), not by a cost-model artifact or a missing gate.
   the project's own review checklist.
+
+---
+
+## Operational hardening and fresh-data top-up (2026-11-18)
+
+A read-only health review was followed by fixes and an operational pass.
+
+### Fixed
+
+- **Time stops were never persisted.** AutoTrader passes repository signal rows to
+  execution; the row exposes `time_stop_hours`, but execution read `timeStopHours`, so
+  every AutoTrader position stored `NULL` and could only exit on stop, target or
+  liquidation. The signal repository now exposes `timeStopHours`, execution also accepts
+  the snake_case field, and a regression test asserts an AutoTrader position inherits 48h.
+- **Script backtests could move the holdout.** `scripts/backtest-now.js` called
+  `runBacktest` without a cutoff, so `run.js` recomputed `now − 30d` on every run and the
+  previous holdout re-entered selection data. The cutoff now lives in
+  `src/backtest/holdout.js`, is persisted in `sync_state`, and is used by both the worker
+  service and the script. Seeded from run 8: `2026-10-19T03:09:42.850Z`.
+- **Forming candles were treated as closed.** Delta returns the current partial 1h/15m
+  bar. Ingestion now drops bars whose close time has not passed, and the strategy runner,
+  regime classifier and universe ATR use closed bars only. This removes intra-bar
+  repainting and incomplete 4h/1d aggregates.
+- **Backup registry presented missing files as complete.** `backups.list` exposes
+  `fileExists`; `latest` returns the newest file that actually exists, so restore drills
+  and the backup-due check skip deleted snapshots. The Settings table shows `missing`.
+- **Analytics growth.** `universe_scores` retains 7 days (`retention.universeDays`) and a
+  2 GB database-size alert is emitted once per day.
+
+### Operated
+
+- Market top-up: 30 days for 100 perps + 4 INR spot (104 symbols), three times around
+  the restart (including a final pass after the 04:00 UTC bar close). 104/104 each time,
+  no symbol errors; final closed bars are 1h `03:00` and 15m `03:45` UTC.
+- Fresh verified backup: `housefly-2026-11-18T03-46-49-945Z.db`, SHA-256
+  `eac23ccf…`, integrity ok, 13 migrations, manifest written.
+- Only two of the 32 registered snapshots exist on disk; the rest were removed outside
+  the app. The registry now reports this instead of claiming they are restorable.
+- The existing MUSD position (opened before the fix) still has `time_stop_hours = NULL`;
+  its stop and target remain active. Closing it is an explicit user action.
+
+### Verification
+
+- `npm test` → **154/154 pass, 0 fail**.
+- `npm run audit` → clean.
+- `npm run audit-universe` → 12/12 checks pass (existing warnings unchanged).
+- PowerStation restart → clean boot; Power ON, AutoTrader ON, open position recovered,
+  risk hash ok, not SAFE MODE.
+- Restore drill → latest snapshot verified, copied, re-inspected and removed; audit entry
+  written.
+- Post-restart runner at 03:52:36 emitted a 15m signal on the closed 03:30 bar, not the
+  forming 03:45 bar; the repository exposes both `time_stop_hours` and `timeStopHours`.
+- Audit chain re-verified after the repair and drill entries (201 rows).

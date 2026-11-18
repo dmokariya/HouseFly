@@ -69,6 +69,19 @@ export function createStrategyRepository(db) {
     ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
   `);
 
+  const signalRow = (row) =>
+    row
+      ? {
+          ...row,
+          // Execution consumes camelCase; keep the DB column's snake_case name intact and
+          // expose the value the paper broker expects. Missing this silently disables time
+          // stops for every AutoTrader position.
+          timeStopHours: row.time_stop_hours ?? null,
+          reasons: row.reasons_json ? JSON.parse(row.reasons_json) : [],
+          features: row.features_json ? JSON.parse(row.features_json) : {},
+        }
+      : null;
+
   return {
     upsertStrategies: (rows) => upsertStrategiesTx(rows),
     listStrategies: () =>
@@ -79,16 +92,7 @@ export function createStrategyRepository(db) {
         params: row.params_json ? JSON.parse(row.params_json) : {},
       })),
     insertSignal: (signal) => insertSignalStmt.run(signal),
-    getSignal: (id) => {
-      const row = bySignalStmt.get(id);
-      return row
-        ? {
-            ...row,
-            reasons: row.reasons_json ? JSON.parse(row.reasons_json) : [],
-            features: row.features_json ? JSON.parse(row.features_json) : {},
-          }
-        : null;
-    },
+    getSignal: (id) => signalRow(bySignalStmt.get(id)),
     updateSignalStatus: (id, status) => updateStatusStmt.run(status, id),
     listSignals: ({ limit = 100, strategy = null, symbol = null } = {}) => {
       const rows = strategy
@@ -96,11 +100,7 @@ export function createStrategyRepository(db) {
         : symbol
           ? listSignalsBySymbolStmt.all(symbol, limit)
           : listSignalsStmt.all(limit);
-      return rows.map((row) => ({
-        ...row,
-        reasons: row.reasons_json ? JSON.parse(row.reasons_json) : [],
-        features: row.features_json ? JSON.parse(row.features_json) : {},
-      }));
+      return rows.map(signalRow);
     },
     signalCounts: () => {
       const map = new Map();

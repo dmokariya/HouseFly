@@ -8,9 +8,11 @@
 import { loadConfig } from '../src/config.js';
 import { openDatabase } from '../src/db/index.js';
 import { createBacktestRepository } from '../src/db/repositories/backtest.js';
+import { createMarketRepository } from '../src/db/repositories/market.js';
 import { createLogger } from '../src/logger.js';
 import { runBacktest } from '../src/backtest/run.js';
 import { persistBacktestResult } from '../src/backtest/persist.js';
+import { resolveHoldoutStart } from '../src/backtest/holdout.js';
 
 const days = Math.min(730, Math.max(30, Number(process.argv[2]) || 365));
 const perpLimit = Math.min(30, Math.max(1, Number(process.argv[3]) || 20));
@@ -21,13 +23,18 @@ const logger = createLogger({
   retentionDays: config.app.retention.logDays,
 });
 const db = openDatabase(config.paths.dbFile);
-const repos = { backtest: createBacktestRepository(db) };
+const repos = {
+  backtest: createBacktestRepository(db),
+  market: createMarketRepository(db),
+};
 const interrupted = repos.backtest.failRunning('interrupted_by_script_start');
 if (interrupted.changes) logger.warn('marked interrupted runs as failed', { count: interrupted.changes });
 
-const options = { days, perpLimit };
+// Same persisted cutoff as the in-app service: a script run must not slide the holdout.
+const holdoutStart = resolveHoldoutStart(repos);
+const options = { days, perpLimit, holdoutStart };
 const runId = repos.backtest.createRun({ ...options, source: 'script' });
-logger.info('backtest script started', { runId, days, perpLimit });
+logger.info('backtest script started', { runId, days, perpLimit, holdoutStart });
 let lastLog = 0;
 try {
   const result = runBacktest({

@@ -56,8 +56,7 @@ test('backup, verify, restore drill and secrets exclusion', async (t) => {
   assert.equal(drill.restored.integrityOk, true);
 });
 
-test('retention keeps only the configured number of backups', async (t) => {
-  const { ctx } = boot(t);
+test('retention keeps only the configured number of backups', async (t) => {  const { ctx } = boot(t);
   ctx.config.app.backup.retentionCount = 2;
   await ctx.backups.runBackup({ trigger: 'test' });
   await ctx.backups.runBackup({ trigger: 'test' });
@@ -66,6 +65,34 @@ test('retention keeps only the configured number of backups', async (t) => {
     .readdirSync(ctx.config.paths.backupDir)
     .filter((name) => /^housefly-.*\.db$/.test(name));
   assert.equal(files.length, 2);
+});
+
+test('a registered backup whose file is missing is not treated as restorable', async (t) => {
+  const { ctx } = boot(t);
+  const result = await ctx.backups.runBackup({ trigger: 'test-missing' });
+  assert.equal(result.ok, true);
+
+  // Simulate an externally deleted/moved snapshot that still has a registry row.
+  ctx.repos.backups.insert({
+    file: 'housefly-missing.db',
+    path: path.join(ctx.config.paths.backupDir, 'housefly-missing.db'),
+    sizeBytes: 1,
+    sha256: 'deadbeef',
+    integrityOk: true,
+    status: 'complete',
+    trigger: 'test-missing',
+  });
+
+  const listed = ctx.repos.backups.list(10);
+  assert.equal(listed[0].file, 'housefly-missing.db');
+  assert.equal(listed[0].status, 'complete');
+  assert.equal(listed[0].fileExists, false);
+
+  // `latest` powers the restore drill and the backup-due check, so it must skip the
+  // missing row and return the newest file that actually exists.
+  const latest = ctx.repos.backups.latest();
+  assert.equal(latest.file, result.file);
+  assert.equal(latest.fileExists, true);
 });
 
 test('backup failure is recorded and notified as critical', async (t) => {

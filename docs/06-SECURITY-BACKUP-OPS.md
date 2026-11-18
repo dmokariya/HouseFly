@@ -249,7 +249,7 @@ CLI: `npm run backup-now` performs an audited backup using the same service.
 
 ### 4.6 Disk/database issues
 
-- Disk <2 GB free: stop trading, alert, keep protective orders.
+- Disk <2 GB free: **planned, not implemented** (the 2 GB database-size alert is implemented).
 - DB corruption: stop trading, back up the corrupt file, restore the latest verified
   snapshot, run integrity/reconciliation, then resume.
 - WAL growth: checkpoint and vacuum; investigate long-running readers.

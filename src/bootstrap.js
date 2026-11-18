@@ -5,6 +5,7 @@ import { loadConfig, readDeltaCredentials } from './config.js';
 import { createLogger } from './logger.js';
 import { openDatabase, databaseIntegrity } from './db/index.js';
 import { migrate } from './db/migrate.js';
+import { pruneExpired } from './db/retention.js';
 import { createAppStateRepository } from './db/repositories/app-state.js';
 import { createAuditRepository } from './db/repositories/audit.js';
 import { createHealthRepository } from './db/repositories/health.js';
@@ -252,9 +253,28 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     healthMonitor.sample('scheduled'),
   );
   scheduler.register('retention', config.app.scheduler.retentionPruneMs, () => {
-    const cutoff = Date.now() - config.app.retention.eventsDays * 86_400_000;
-    const changes = db.prepare('DELETE FROM events WHERE ts < ?').run(cutoff).changes;
-    return { prunedEvents: changes };
+    const pruned = pruneExpired(db, {
+      eventsDays: config.app.retention.eventsDays,
+      universeDays: Number(config.app.retention.universeDays) || 7,
+    });
+    // docs/05: target DB < 2 GB with an alert. Raw tickers are an upsert and produce no
+    // history, so universe snapshots are the table that actually needs a bound.
+    const dbBytes = fs.statSync(config.paths.dbFile).size;
+    const DB_ALERT_BYTES = 2 * 1024 ** 3;
+    if (dbBytes >= DB_ALERT_BYTES) {
+      const day = new Date().toISOString().slice(0, 10);
+      if (repos.market.getSyncState('storage:alert_day') !== day) {
+        repos.market.setSyncState('storage:alert_day', day);
+        void notifier.notify({
+          severity: 'warning',
+          category: 'storage',
+          title: 'Database above 2 GB',
+          body: `${(dbBytes / 1024 / 1024).toFixed(0)} MB. Archive or prune analytics before it grows further.`,
+          dedupeKey: `db-size-${day}`,
+        });
+      }
+    }
+    return pruned;
   });
   scheduler.register('egress', 60_000, () => connections.checkEgress());
   scheduler.register('market', 300_000, async () => {

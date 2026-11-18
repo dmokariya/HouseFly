@@ -15,8 +15,20 @@ export const RESOLUTION_SECONDS = {
 const MAX_ROWS_PER_REQUEST = 4_000;
 const WINDOW_ROWS = 3_800;
 
+/**
+ * Drop candles that are still forming. Delta returns the current partial bar, and treating
+ * it as closed makes strategies repaint within the bar (and produces incomplete 4h/1d
+ * aggregates). Only bars whose close time has passed are decision inputs.
+ */
+export function closedCandles(candles, resolution, now = Date.now()) {
+  const seconds = RESOLUTION_SECONDS[resolution];
+  if (!seconds) return candles;
+  const closeMs = seconds * 1000;
+  return candles.filter((candle) => Number(candle.ts) + closeMs <= now);
+}
+
 /** Fetch one window of candles, returned oldest-first. */
-export async function fetchCandles(client, { symbol, resolution, startMs, endMs }) {
+export async function fetchCandles(client, { symbol, resolution, startMs, endMs, now = Date.now() }) {
   const res = await client.get('/v2/history/candles', {
     query: {
       symbol,
@@ -26,26 +38,30 @@ export async function fetchCandles(client, { symbol, resolution, startMs, endMs 
     },
   });
   const rows = res.data?.result || [];
-  return rows
-    .map((row) => ({
-      symbol,
-      resolution,
-      ts: Number(row.time) * 1000,
-      open: Number(row.open),
-      high: Number(row.high),
-      low: Number(row.low),
-      close: Number(row.close),
-      volume: row.volume === null || row.volume === undefined ? null : Number(row.volume),
-    }))
-    .filter(
-      (row) =>
-        Number.isFinite(row.ts) &&
-        Number.isFinite(row.open) &&
-        Number.isFinite(row.high) &&
-        Number.isFinite(row.low) &&
-        Number.isFinite(row.close),
-    )
-    .sort((a, b) => a.ts - b.ts);
+  return closedCandles(
+    rows
+      .map((row) => ({
+        symbol,
+        resolution,
+        ts: Number(row.time) * 1000,
+        open: Number(row.open),
+        high: Number(row.high),
+        low: Number(row.low),
+        close: Number(row.close),
+        volume: row.volume === null || row.volume === undefined ? null : Number(row.volume),
+      }))
+      .filter(
+        (row) =>
+          Number.isFinite(row.ts) &&
+          Number.isFinite(row.open) &&
+          Number.isFinite(row.high) &&
+          Number.isFinite(row.low) &&
+          Number.isFinite(row.close),
+      )
+      .sort((a, b) => a.ts - b.ts),
+    resolution,
+    now,
+  );
 }
 
 /**

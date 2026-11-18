@@ -1,17 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { persistBacktestResult } from './persist.js';
-
-const DAY = 86_400_000;
-const HOLDOUT_DAYS = 30;
-
-function resolveHoldoutStart(repos) {
-  const saved = repos.market.getSyncState('backtest:holdout_start');
-  const value = Number(saved);
-  if (Number.isFinite(value) && value > 0) return value;
-  const start = Date.now() - HOLDOUT_DAYS * DAY;
-  repos.market.setSyncState('backtest:holdout_start', start);
-  return start;
-}
+import { resolveHoldoutStart } from './holdout.js';
 
 /**
  * Runs backtests in a worker thread so the dashboard and trading loops stay responsive.

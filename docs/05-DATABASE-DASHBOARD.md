@@ -80,8 +80,10 @@
 
 ### 1.3 Data retention and size
 
-- Target DB < 2 GB. If exceeded, alert and prune the oldest raw tickers/order books first.
+- Target DB < 2 GB. A warning is emitted once per day when the file crosses 2 GB.
 - Never prune trades, orders, fills, audit, edge history, backtests or reports.
+- `universe_scores` keeps 7 days (`retention.universeDays`); older snapshots are pruned hourly.
+- `system_health` keeps 30 days; `events` keep 90 days.
 - Logs: `data/logs/` JSON lines, rotate daily/20 MB, keep 90 days compressed.
 - `data/reports/` Markdown/JSON diagnostics; keep forever.
 - Backups: see [06-SECURITY-BACKUP-OPS.md](06-SECURITY-BACKUP-OPS.md).

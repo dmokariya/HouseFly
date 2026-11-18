@@ -76,7 +76,7 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
       entry,
       stop,
       target: signal.target ?? null,
-      timeStopHours: signal.timeStopHours ?? null,
+      timeStopHours: signal.timeStopHours ?? signal.time_stop_hours ?? null,
     };
   }
 

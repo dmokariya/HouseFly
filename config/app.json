@@ -19,6 +19,7 @@
   "retention": {
     "healthDays": 30,
     "eventsDays": 90,
+    "universeDays": 7,
     "logDays": 90
   },
   "ui": {

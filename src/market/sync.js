@@ -2,7 +2,7 @@ import { classifyRegime } from '../engine/regime.js';
 import { atr } from './indicators.js';
 import { normalizeProduct, normalizeTicker } from './products.js';
 import { DEFAULT_UNIVERSE, scoreUniverse } from './universe.js';
-import { backfillRange } from './candles.js';
+import { backfillRange, closedCandles } from './candles.js';
 
 const UNIVERSE_SYNC_KEY = 'universe:last';
 const BACKFILL_KEY = 'backfill:last';
@@ -73,7 +73,7 @@ export function createMarketSync({ client, repos, logger, universeLimits = DEFAU
         stats.set(product.symbol, { days: 0, atrPct: null });
         continue;
       }
-      const candles = db.getCandles(product.symbol, '1h', 200);
+      const candles = closedCandles(db.getCandles(product.symbol, '1h', 200), '1h');
       const atrSeries = atr(candles, 14);
       const lastAtr = atrSeries[atrSeries.length - 1];
       const lastClose = candles[candles.length - 1]?.close;
@@ -133,7 +133,7 @@ export function createMarketSync({ client, repos, logger, universeLimits = DEFAU
     const saved = [];
     const skipped = [];
     for (const target of targets) {
-      const candles = db.getCandles(target.symbol, '1h', 250);
+      const candles = closedCandles(db.getCandles(target.symbol, '1h', 250), '1h');
       if (candles.length < 60) {
         skipped.push({ symbol: target.symbol, reason: 'insufficient_history' });
         continue;

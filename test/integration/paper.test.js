@@ -379,6 +379,9 @@ test('AutoTrader opens one paper position per signal and never duplicates it', (
   assert.equal(first.opened, 1);
   assert.equal(ctx.repos.positions.openCount(), 1);
   assert.ok(ctx.repos.orders.bySignal(signalId));
+  // The signal is inserted with snake_case `time_stop_hours`; AutoTrader passes the
+  // repository row straight into execution, so the position must still inherit 48h.
+  assert.equal(ctx.repos.positions.open()[0].time_stop_hours, 48);
 
   const second = ctx.autoTrader.run();
   assert.equal(second.opened, 0);

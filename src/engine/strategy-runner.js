@@ -3,6 +3,7 @@ import { evaluateCandidate, detectConflict } from './decision.js';
 import { classifyRegime } from './regime.js';
 import { aggregateCandles, stdev } from '../strategies/lib.js';
 import { atr } from '../market/indicators.js';
+import { closedCandles } from '../market/candles.js';
 import { buildBacktestGateMap, cellKey } from './eligibility.js';
 
 const FOUR_HOURS = 4 * 3_600_000;
@@ -30,7 +31,7 @@ export function createStrategyRunner({ repos, logger, config = {} }) {
     const eligible = rows.filter((row) => row.eligible && row.market_type === 'perp');
     const crossSection = [];
     for (const row of eligible) {
-      const candles = repos.market.getCandles(row.symbol, '1h', 760);
+      const candles = closedCandles(repos.market.getCandles(row.symbol, '1h', 760), '1h');
       if (candles.length < 721) continue;
       const closes = candles.map((candle) => candle.close);
       const latest = closes[closes.length - 1];
@@ -73,11 +74,15 @@ export function createStrategyRunner({ repos, logger, config = {} }) {
     let backtestGated = 0;
 
     for (const product of products) {
-      const candles1h = repos.market.getCandles(product.symbol, '1h', 320);
+      const candles1h = closedCandles(repos.market.getCandles(product.symbol, '1h', 320), '1h', now);
       if (candles1h.length < 250) continue;
       symbols += 1;
 
-      const candles15m = repos.market.getCandles(product.symbol, '15m', 420);
+      const candles15m = closedCandles(
+        repos.market.getCandles(product.symbol, '15m', 420),
+        '15m',
+        now,
+      );
       const regimeRow = repos.market.getRegime(product.symbol);
       const regime = regimeRow
         ? { regime: regimeRow.regime, confidence: regimeRow.confidence, inputs: regimeRow.inputs }

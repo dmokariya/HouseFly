@@ -1734,7 +1734,7 @@ function renderBackups() {
       backup.file || '—',
       backup.size_bytes === null ? '—' : bytes(backup.size_bytes),
       backup.integrity_ok ? 'ok' : backup.status === 'failed' ? '—' : 'failed',
-      backup.status,
+      backup.fileExists === false ? 'missing' : backup.status,
       backup.trigger || '—',
       backup.sha256 ? `${backup.sha256.slice(0, 12)}…` : '—',
     ]) {

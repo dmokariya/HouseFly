@@ -211,10 +211,10 @@ dashboard location. “User-only” actions are listed separately and are never 
 
 | # | Trigger | Automated action | Guardrails | Audit / UI |
 |---|---------|------------------|------------|------------|
-| A42 | Daily 02:00 IST / start / manual | SQLite VACUUM INTO snapshot; integrity; SHA-256; manifest | Never delete last good backup | Backups |
-| A43 | Backup | Copy new reports; retention 30/12/12 | Exclude `.env` | Backups |
+| A42 | Every 6 h while Power ON / start / manual | SQLite VACUUM INTO snapshot; integrity; SHA-256; manifest | Never delete last good backup | Backups |
+| A43 | Backup | Copy new reports; retain newest 14 snapshots; prune older | Exclude `.env` | Backups |
 | A44 | Backup failure | Critical notification; keep prior backup; show overdue | No silent failure | Alert |
-| A45 | Nightly / manual | Push committed code to private GitHub repo | No auto-commit; no secrets/data | Settings |
+| A45 | Manual / status request | Report repository status; never auto-commit or auto-push | No secrets/data | Settings |
 | A46 | Any important event | In-app notification; macOS; optional webhook | Dedupe/throttle; delivery status | Notification centre |
 | A47 | Every request | Log API method/path/status/latency/weight/error | Redact secrets | API health |
 | A48 | Every 30s | Update status bar health | SSE, fallback poll | Status bar |
