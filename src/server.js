@@ -58,6 +58,17 @@ export function createApp({ rootDir, env } = {}) {
     }
 
     if (url.pathname.startsWith('/api/')) {
+      if (config.uiToken) {
+        const authHeader = req.headers.authorization || '';
+        const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+        const customToken = req.headers['x-housefly-token'] || url.searchParams.get('token');
+        const providedToken = bearerToken || customToken;
+        if (providedToken !== config.uiToken) {
+          res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'unauthorized', message: 'Missing or invalid HouseFly UI token' }));
+          return;
+        }
+      }
       api(req, res, url);
     } else {
       serveStatic(req, res, url);

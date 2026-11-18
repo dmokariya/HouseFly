@@ -70,22 +70,27 @@ export function createAutoTrader({
       );
     if (!signals.length) return { skipped: 'no_signals' };
 
-    // Capital preservation: paper entries also require the exact strategy/regime/market
-    // cell to have passed the latest backtest. A missing run or cell is a rejection.
-    const allowGatedPaper = config?.runtime?.allowGatedPaper === true;
+    // Capital preservation: live entries require the exact strategy/regime/market
+    // cell to have passed the latest backtest. Paper entries obey allowGatedPaper
+    // to accumulate forward-testing evidence.
+    const mode = appState.get('mode', 'paper');
+    const allowGatedPaper = mode === 'paper' && config?.runtime?.allowGatedPaper === true;
     const gates = allowGatedPaper ? null : buildBacktestGateMap(repos, config?.riskLimits);
     if (allowGatedPaper && !debugOverrideLogged) {
       debugOverrideLogged = true;
       logger.warn('paper entries bypass backtest gate (debug override)');
     }
 
-    const seen = new Set();
+    const seenSymbols = new Set();
+    const currentlyOpenSymbols = new Set(repos.positions.open().map((p) => p.symbol));
     const opened = [];
     const rejected = [];
     for (const signal of signals) {
-      const key = `${signal.strategy_id}|${signal.symbol}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (currentlyOpenSymbols.has(signal.symbol) || seenSymbols.has(signal.symbol)) {
+        rejected.push({ signal: signal.id, symbol: signal.symbol, reason: 'symbol_already_open' });
+        continue;
+      }
+      seenSymbols.add(signal.symbol);
       if (Number(signal.eligible) !== 1) {
         rejected.push({ signal: signal.id, symbol: signal.symbol, reason: 'not_universe_eligible' });
         continue;

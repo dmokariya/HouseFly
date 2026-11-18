@@ -67,10 +67,12 @@ test('rejects a non-India region', (t) => {
 test('reads .env values without overriding process env', (t) => {
   const root = makeTempRoot();
   t.after(() => removeTempRoot(root));
-  fs.writeFileSync(path.join(root, '.env'), 'HOUSEFLY_PORT=7001\nDELTA_API_KEY=from-file\n');
+  fs.writeFileSync(path.join(root, '.env'), 'HOUSEFLY_PORT=7001\nDELTA_API_KEY=from-file\nHOUSEFLY_UI_TOKEN=secret-ui-pass\n');
   const fromFile = loadConfig({ rootDir: root, env: {} });
   assert.equal(fromFile.app.port, 7001);
   assert.equal(fromFile.envSummary.hasApiKey, true);
+  assert.equal(fromFile.uiToken, 'secret-ui-pass');
+  assert.equal(fromFile.runtime.allowGatedPaper, true);
   const overridden = loadConfig({ rootDir: root, env: { HOUSEFLY_PORT: '7002' } });
   assert.equal(overridden.app.port, 7002);
 });

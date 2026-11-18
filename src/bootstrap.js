@@ -175,6 +175,8 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
         ? liveBroker.close(positionId, options)
         : paperBroker.close(positionId, options),
     reconcile: () => liveBroker.reconcile(),
+    getLiveEquity: (marketType) => liveBroker.getLiveEquity?.(marketType),
+    syncBalances: () => liveBroker.syncBalances?.(),
   };
   const execution = createExecutionService({
     repos,
@@ -334,10 +336,11 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   });
 
   power.boot();
-  // PowerStation owns the process lifecycle. Starting the process therefore starts the
-  // background engine; stopping the process stops everything. There is no in-app
-  // Engine button. SAFE MODE still keeps background work stopped.
-  if (!safeMode) {
+  // PowerStation owns the OS process lifecycle. Starting the process starts the
+  // background engine unless powerOffByDefault is configured; stopping the process stops
+  // everything. SAFE MODE keeps background work stopped.
+  const powerOffByDefault = Boolean(config.app?.boot?.powerOffByDefault);
+  if (!safeMode && !powerOffByDefault) {
     try {
       power.on({ actor: 'boot' });
     } catch (err) {

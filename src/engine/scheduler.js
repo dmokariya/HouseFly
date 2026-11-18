@@ -11,6 +11,13 @@ export function createScheduler({ logger }) {
       task.lastResult = task.run();
       task.lastRun = Date.now();
       task.lastError = null;
+      if (task.lastResult && typeof task.lastResult.catch === 'function') {
+        task.lastResult.catch((err) => {
+          task.lastError = err?.message || String(err);
+          task.lastRun = Date.now();
+          logger.error('scheduled task failed', { task: task.name, error: task.lastError });
+        });
+      }
     } catch (err) {
       task.lastError = err.message;
       task.lastRun = Date.now();

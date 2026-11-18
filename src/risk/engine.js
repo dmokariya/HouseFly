@@ -20,6 +20,13 @@ export function createRiskEngine({ repos, config, execution, audit, logger, noti
   let liveGate = null;
 
   function equityFor(wallet) {
+    const mode = repos.appState?.get?.('mode', 'paper') || 'paper';
+    if (mode === 'live' && execution.getLiveEquity) {
+      const live = execution.getLiveEquity(wallet);
+      if (live && Number.isFinite(live.equity) && live.equity > 0) {
+        return live.equity;
+      }
+    }
     const summary = execution.walletSummary();
     return wallet === 'perp' ? summary.usd.equity : summary.inr.equity;
   }
@@ -157,7 +164,7 @@ export function createRiskEngine({ repos, config, execution, audit, logger, noti
     if (state?.suspended) return { ok: false, reason: 'max_drawdown_suspend' };
     const open = repos.positions.open();
     if (open.length >= limits.max_concurrent_positions) return { ok: false, reason: 'max_positions' };
-    if (repos.risk.openedToday(istDayStartMs()) >= limits.max_daily_trades) {
+    if (repos.risk.openedToday(istDayStartMs(), mode) >= limits.max_daily_trades) {
       return { ok: false, reason: 'max_daily_trades' };
     }
     const equity = equityFor(wallet);

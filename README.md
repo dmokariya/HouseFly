@@ -8,9 +8,10 @@ It trades **crypto perpetual futures and INR spot pairs**, runs at `http://127.0
 is started/stopped by **PowerStation**, and is paper-first with hard risk limits and a
 read-only-key-safe live gate.
 
-Current build: dashboard shell, Power state machine, hash-verified risk limits with SAFE
-MODE, structured logs, SQLite migrations, launchd + PowerStation integration, audit chain.
-No market data, strategies or trading code yet — those are phases M2–M8.
+Current build: complete M1–M11 architecture including Delta REST/WebSocket clients,
+market data cache, 15 rule-based strategies, 5 market regimes, Edge Score ranker,
+hash-verified risk limits with SAFE MODE, cost- and funding-aware backtests, paper broker,
+gated live broker, structured logs, SQLite migrations, and audit chain.
 
 ---
 
@@ -19,8 +20,8 @@ No market data, strategies or trading code yet — those are phases M2–M8.
 A Node.js 22 server owns the dashboard, SQLite database, Delta REST/WebSocket clients,
 market-data cache, 15 rule-based strategies, 5 mathematical market regimes, an Edge Score
 ranker, a risk engine, a paper broker, a gated live broker, and a learning loop.
-PowerStation starts/stops the server and is the **only** on/off control; there is no in-app
-Engine button. Starting the process starts all background data/strategy work; stopping it
+PowerStation starts/stops the server process and owns OS-level lifecycle; within the running process, the
+in-app Power engine controls background tasks (schedulers, polling, WebSockets) while the dashboard continues serving. Starting the process starts background data/strategy work (unless `powerOffByDefault` is configured); stopping it
 stops everything. The **AutoTrader** button starts/stops only new-entry trading. **Take Break** stops new
 entries, requires a disposition for every open position, and then continues managing
 only what the user approved. All promotion, demotion, allocation, reconciliation,

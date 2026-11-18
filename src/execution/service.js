@@ -25,6 +25,12 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
   }
 
   function walletEquity(marketType) {
+    if (repos.appState?.get?.('mode', 'paper') === 'live' && broker.getLiveEquity) {
+      const live = broker.getLiveEquity(marketType);
+      if (live && Number.isFinite(live.equity) && live.equity > 0) {
+        return live;
+      }
+    }
     if (marketType === 'perp') {
       const usd = repos.wallet.get('USD') || { available: 0, reserved: 0 };
       return { equity: usd.available + usd.reserved, available: usd.available };
@@ -82,8 +88,8 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
 
   function openFromSignal(signal, { actor = 'autotrader' } = {}) {
     if (!signal) return { ok: false, reason: 'no_signal' };
-    if (repos.positions.openForStrategy(signal.strategy_id, signal.symbol)) {
-      return { ok: false, reason: 'already_open' };
+    if (repos.positions.open().some((p) => p.symbol === signal.symbol)) {
+      return { ok: false, reason: 'symbol_already_open' };
     }
     if (repos.positions.openCount() >= risk.max_concurrent_positions) {
       return { ok: false, reason: 'max_positions' };
@@ -163,17 +169,19 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
             const direction = position.side === 'long' ? 1 : -1;
             const cost = notional * (rate / 100) * direction;
             if (cost > 0) {
-              const available = repos.wallet.get('USD')?.available || 0;
-              const charged = Math.min(cost, available);
-              if (charged > 0) {
-                repos.wallet.debit('USD', charged, {
+              repos.wallet.debit(
+                'USD',
+                cost,
+                {
                   type: 'funding',
                   refType: 'position',
                   refId: position.id,
                   note: `funding ${rate}%`,
-                });
-              }
-              repos.positions.addFunding(position.id, charged, boundary);
+                  allowNegative: true,
+                },
+                { allowNegative: true },
+              );
+              repos.positions.addFunding(position.id, cost, boundary);
             } else if (cost < 0) {
               repos.wallet.credit('USD', -cost, {
                 type: 'funding',
@@ -275,10 +283,11 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
     return Math.floor((now + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS;
   }
 
-  function pnlSummary() {
+  function pnlSummary(mode = null) {
+    const activeMode = mode || (repos.appState?.get?.('mode', 'paper') ?? 'paper');
     const dayStart = istDayStart();
-    const rows = repos.positions.pnlByMarket(dayStart);
-    const open = openPositionsView();
+    const rows = repos.positions.pnlByMarket(dayStart, activeMode);
+    const open = openPositionsView().filter((p) => (p.mode || 'paper') === activeMode);
     const blank = {
       currency: 'USD',
       today: 0,
@@ -358,6 +367,8 @@ export function createExecutionService({ repos, broker, config, getQuote, connec
     walletSummary,
     pnlSummary,
     unrealized,
+    getLiveEquity: (marketType) => broker.getLiveEquity?.(marketType),
+    syncLiveBalances: () => broker.syncBalances?.(),
     setRiskCheck: (fn) => {
       riskCheck = fn;
     },

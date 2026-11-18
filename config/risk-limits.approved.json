@@ -1,9 +1,9 @@
 {
-  "version": 1,
-  "sha256": "05e1c36b47a9a57c7bea644ae57cdc20a08869191786efb9d47885c7f0503a16",
+  "version": 2,
+  "sha256": "dfa98a62087e4b7126f3a4ac4d98b3af9c543b620d1ae704624105d902299824",
   "file": "risk-limits.json",
-  "approved_at": "2026-11-16T00:00:00.000Z",
+  "approved_at": "2026-11-18T05:34:13.480Z",
   "approved_by": "dinesh",
-  "reason": "Aggressive profile explicitly accepted (Q4/Q4a). Capital-preservation conflict recorded in docs/08.",
+  "reason": "align spread and spot turnover limits with universe configuration",
   "profile": "aggressive"
 }

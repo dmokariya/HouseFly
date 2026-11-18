@@ -218,12 +218,17 @@ export function createPaperBroker({ db, repos, config, getQuote, logger }) {
       if (pnl >= 0) {
         repos.wallet.credit('USD', pnl, { type: 'realized_pnl', refType: 'position', refId: position.id });
       } else {
-        const available = repos.wallet.get('USD')?.available || 0;
-        repos.wallet.debit('USD', Math.min(Math.abs(pnl), available), {
-          type: 'realized_pnl',
-          refType: 'position',
-          refId: position.id,
-        });
+        repos.wallet.debit(
+          'USD',
+          Math.abs(pnl),
+          {
+            type: 'realized_pnl',
+            refType: 'position',
+            refId: position.id,
+            allowNegative: true,
+          },
+          { allowNegative: true },
+        );
       }
     } else {
       const coin = product.contract_unit_currency || position.symbol.split('_')[0];

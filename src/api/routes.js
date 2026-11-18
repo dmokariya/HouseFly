@@ -235,30 +235,28 @@ export function createApiRouter(context) {
 
       if (req.method === 'GET' && url.pathname === '/api/backtest/trades') {
         const runId = Number(url.searchParams.get('runId'));
+        if (!runId) return sendJson(res, 400, { ok: false, error: 'runId_required' });
         const strategyId = url.searchParams.get('strategy');
         const regime = url.searchParams.get('regime');
         const marketType = url.searchParams.get('market');
-        const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit') || 300)));
-        if (!runId || !strategyId || !regime || !marketType) {
-          return sendJson(res, 400, { ok: false, error: 'cell_required' });
+        if (strategyId || regime || marketType) {
+          if (!strategyId || !regime || !marketType) {
+            return sendJson(res, 400, { ok: false, error: 'cell_required' });
+          }
+          const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit') || 300)));
+          return sendJson(res, 200, {
+            ok: true,
+            trades: repos.backtest.tradesForCell(runId, strategyId, regime, marketType, limit),
+          });
         }
-        return sendJson(res, 200, {
-          ok: true,
-          trades: repos.backtest.tradesForCell(runId, strategyId, regime, marketType, limit),
-        });
+        const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit') || 1000)));
+        return sendJson(res, 200, { ok: true, trades: repos.backtest.listTrades(runId, limit) });
       }
 
       if (req.method === 'GET' && url.pathname === '/api/backtest/cells') {
         const runId = Number(url.searchParams.get('runId'));
         if (!runId) return sendJson(res, 400, { ok: false, error: 'runId_required' });
         return sendJson(res, 200, { ok: true, cells: repos.backtest.listCells(runId) });
-      }
-
-      if (req.method === 'GET' && url.pathname === '/api/backtest/trades') {
-        const runId = Number(url.searchParams.get('runId'));
-        if (!runId) return sendJson(res, 400, { ok: false, error: 'runId_required' });
-        const limit = Math.min(5000, Math.max(1, Number(url.searchParams.get('limit') || 1000)));
-        return sendJson(res, 200, { ok: true, trades: repos.backtest.listTrades(runId, limit) });
       }
 
       if (req.method === 'GET' && url.pathname === '/api/wallet') {

@@ -32,9 +32,10 @@ export function createWalletRepository(db) {
       ledgerInsertStmt.run(Date.now(), 'paper', asset, meta.type || 'adjustment', amount, available, meta.refType || null, meta.refId || null, meta.note || null);
       return available;
     },
-    debit: (asset, amount, meta = {}) => {
+    debit: (asset, amount, meta = {}, { allowNegative = false } = {}) => {
       const row = getStmt.get(asset) || { available: 0, reserved: 0 };
-      if (amount > row.available + 1e-9) return null;
+      const canGoNegative = allowNegative || meta.allowNegative;
+      if (!canGoNegative && amount > row.available + 1e-9) return null;
       const available = row.available - amount;
       upsertStmt.run(asset, available, row.reserved, Date.now());
       ledgerInsertStmt.run(Date.now(), 'paper', asset, meta.type || 'adjustment', -amount, available, meta.refType || null, meta.refId || null, meta.note || null);

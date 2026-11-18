@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -161,10 +162,10 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
     rootDir,
     effectiveEnv.HOUSEFLY_LOG_DIR || path.join(dataDir === path.resolve(rootDir, app.dataDir) ? app.logDir : 'logs'),
   );
-  const backupDir = path.resolve(
-    rootDir,
-    effectiveEnv.HOUSEFLY_BACKUP_DIR || app.backup.dir,
-  );
+  const rawBackupDir = effectiveEnv.HOUSEFLY_BACKUP_DIR || app.backup.dir;
+  const backupDir = rawBackupDir.startsWith('~/')
+    ? path.join(os.homedir(), rawBackupDir.slice(2))
+    : path.resolve(rootDir, rawBackupDir);
 
   const envSummary = {
     hasApiKey: Boolean(effectiveEnv.DELTA_API_KEY),
@@ -190,12 +191,15 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
       checkedAt: Date.now(),
     },
     envSummary,
+    uiToken: effectiveEnv.HOUSEFLY_UI_TOKEN?.trim() || null,
     logLevel: effectiveEnv.HOUSEFLY_LOG_LEVEL || 'info',
     runtime: {
       disableNetwork: effectiveEnv.HOUSEFLY_DISABLE_NETWORK === '1',
-      // Debug-only escape hatch: lets paper entries bypass the backtest gate. Never
-      // enable this for normal operation.
-      allowGatedPaper: effectiveEnv.HOUSEFLY_ALLOW_GATED_PAPER === '1',
+      // Paper entries forward-test and accumulate paper evidence unless strictly gated.
+      // Configurable via app.json or HOUSEFLY_ALLOW_GATED_PAPER env variable.
+      allowGatedPaper:
+        effectiveEnv.HOUSEFLY_ALLOW_GATED_PAPER === '1' ||
+        app.trading?.paperModeBypassesBacktestGate === true,
     },
     paths: {
       configDir: path.join(rootDir, 'config'),

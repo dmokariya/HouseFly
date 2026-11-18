@@ -33,13 +33,20 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
     const product = repos.market.getProduct(intent.symbol);
     if (!product) throw new BrokerError('unknown_product', `unknown product ${intent.symbol}`, 400);
     gate.assertCanTrade(product.market_type);
-    const size = Math.max(1, Math.round(Number(intent.qty)));
+    const sizeNum =
+      product.market_type === 'spot'
+        ? Number(Number(intent.qty).toFixed(8))
+        : Math.max(1, Math.round(Number(intent.qty)));
+    const sizeStr =
+      product.market_type === 'spot'
+        ? sizeNum.toFixed(8).replace(/\.?0+$/, '')
+        : String(sizeNum);
     const clientOrderId = `hf-live-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
     const side = intent.side === 'long' ? 'buy' : 'sell';
     await client.post('/v2/orders', {
       body: {
         product_id: product.id,
-        size: String(size),
+        size: sizeStr,
         side,
         order_type: 'market_order',
         client_order_id: clientOrderId,
@@ -49,7 +56,7 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
     const order = await waitForFill(clientOrderId);
     const fillPrice = Number(order.average_fill_price);
     const contractValue = Number(product.contract_value) || 1;
-    const notional = size * contractValue * fillPrice;
+    const notional = sizeNum * contractValue * fillPrice;
     const fee = Number(order.paid_commission || order.commission || 0);
 
     const orderId = repos.orders.insert({
@@ -61,8 +68,8 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
       symbol: intent.symbol,
       side: intent.side,
       order_type: 'market',
-      qty: size,
-      filled_qty: size,
+      qty: sizeNum,
+      filled_qty: sizeNum,
       price: fillPrice,
       avg_fill_price: fillPrice,
       state: 'filled',
@@ -72,7 +79,7 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
       signal_id: intent.signalId || null,
       intent_json: JSON.stringify(intent),
     });
-    repos.orders.addFill(orderId, { qty: size, price: fillPrice, fee });
+    repos.orders.addFill(orderId, { qty: sizeNum, price: fillPrice, fee });
 
     const positionId = repos.positions.create({
       mode: 'live',
@@ -82,7 +89,7 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
       strategy_id: intent.strategyId || null,
       signal_id: intent.signalId || null,
       side: intent.side,
-      qty: size,
+      qty: sizeNum,
       entry_price: fillPrice,
       notional,
       margin: notional / Math.min(config.riskLimits.max_leverage, 10),
@@ -105,7 +112,7 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
         await client.post('/v2/orders', {
           body: {
             product_id: product.id,
-            size: String(size),
+            size: sizeStr,
             side: intent.side === 'long' ? 'sell' : 'buy',
             order_type: 'market_order',
             stop_order_type: 'stop_loss_order',
@@ -144,7 +151,10 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
     await client.post('/v2/orders', {
       body: {
         product_id: product.id,
-        size: String(Math.round(position.qty)),
+        size:
+          position.market_type === 'spot'
+            ? Number(position.qty).toFixed(8).replace(/\.?0+$/, '')
+            : String(Math.round(position.qty)),
         side: position.side === 'long' ? 'sell' : 'buy',
         order_type: 'market_order',
         reduce_only: true,
@@ -248,8 +258,81 @@ export function createLiveBroker({ client, repos, gate, config, logger }) {
       }
       exchangeByKey.delete(key);
     }
-    return { adopted, exchangePositions: exchange.length, unmatched: [...exchangeByKey.keys()] };
+
+    const localLiveOpen = repos.positions
+      .open()
+      .filter((row) => row.mode === 'live' && row.market_type === 'perp');
+    const missing = [];
+    for (const local of localLiveOpen) {
+      const existsOnExchange = exchange.some(
+        (position) =>
+          position.product_symbol === local.symbol &&
+          (Number(position.size) >= 0 ? 'long' : 'short') === local.side &&
+          Number(position.size) !== 0,
+      );
+      if (!existsOnExchange) {
+        repos.positions.close(local.id, {
+          exitPrice: local.last_price || local.entry_price,
+          exitReason: 'reconciled_missing_on_exchange',
+          feesExit: 0,
+          grossPnl: 0,
+          netPnl: 0,
+          closedAt: Date.now(),
+        });
+        missing.push(local.id);
+        logger.warn('closed local live position missing on exchange', {
+          symbol: local.symbol,
+          positionId: local.id,
+        });
+      }
+    }
+
+    let balances = null;
+    try {
+      balances = await syncBalances();
+    } catch {
+      // non-fatal during reconciliation
+    }
+
+    return {
+      adopted,
+      missing,
+      balances,
+      exchangePositions: exchange.length,
+      unmatched: [...exchangeByKey.keys()],
+    };
   }
 
-  return { open, close, reconcile };
+  let liveBalancesCache = { at: 0, usd: null, inr: null };
+
+  async function syncBalances() {
+    try {
+      const res = await client.get('/v2/wallet/balances', { auth: true });
+      const list = res?.result || res?.data || (Array.isArray(res) ? res : []);
+      let usdAvail = 0;
+      let inrAvail = 0;
+      for (const b of list) {
+        const symbol = (b.asset_symbol || b.asset || '').toUpperCase();
+        const avail = Number(b.available_balance || b.available || b.balance) || 0;
+        if (['USD', 'USDT'].includes(symbol)) usdAvail += avail;
+        if (symbol === 'INR') inrAvail += avail;
+      }
+      liveBalancesCache = {
+        at: Date.now(),
+        usd: { equity: usdAvail, available: usdAvail },
+        inr: { equity: inrAvail, available: inrAvail },
+      };
+      return liveBalancesCache;
+    } catch (err) {
+      logger.warn('failed to sync live balances from Delta', { error: err.message });
+      return null;
+    }
+  }
+
+  function getLiveEquity(marketType) {
+    if (marketType === 'perp') return liveBalancesCache.usd;
+    return liveBalancesCache.inr;
+  }
+
+  return { open, close, reconcile, syncBalances, getLiveEquity };
 }

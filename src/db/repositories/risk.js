@@ -29,6 +29,7 @@ export function createRiskRepository(db) {
   const insertResetStmt = db.prepare('INSERT INTO risk_resets (ts, wallet, actor, reason) VALUES (?, ?, ?, ?)');
   const resetsStmt = db.prepare('SELECT * FROM risk_resets ORDER BY id DESC LIMIT ?');
   const openedTodayStmt = db.prepare('SELECT COUNT(*) AS n FROM positions WHERE opened_at >= ?');
+  const openedTodayByModeStmt = db.prepare('SELECT COUNT(*) AS n FROM positions WHERE opened_at >= ? AND mode = ?');
 
   return {
     getState: (wallet) => getStateStmt.get(wallet) || null,
@@ -54,6 +55,7 @@ export function createRiskRepository(db) {
     resolveBreaches: (actor = 'user') => resolveStmt.run(Date.now(), actor),
     addReset: (wallet, actor, reason) => insertResetStmt.run(Date.now(), wallet, actor, reason),
     resets: (limit = 30) => resetsStmt.all(Math.max(1, Math.min(200, limit))),
-    openedToday: (dayStartMs) => openedTodayStmt.get(dayStartMs).n,
+    openedToday: (dayStartMs, mode = null) =>
+      mode ? openedTodayByModeStmt.get(dayStartMs, mode).n : openedTodayStmt.get(dayStartMs).n,
   };
 }

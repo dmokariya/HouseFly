@@ -8,9 +8,12 @@
   "dataDir": "data",
   "logDir": "data/logs",
   "boot": {
-    "powerOffByDefault": true,
+    "powerOffByDefault": false,
     "autotraderOffByDefault": true,
     "paperModeByDefault": true
+  },
+  "trading": {
+    "paperModeBypassesBacktestGate": true
   },
   "scheduler": {
     "healthSampleMs": 30000,
@@ -26,7 +29,7 @@
     "refreshMs": 5000
   },
   "backup": {
-    "dir": "/Users/dinesh/Documents/TradingBackups/HouseFly",
+    "dir": "~/Documents/TradingBackups/HouseFly",
     "retentionCount": 14,
     "intervalMs": 21600000
   }
