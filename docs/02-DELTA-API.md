@@ -455,8 +455,8 @@ Decision:
 | No historical L2/spread | Backtest spread/slippage is modelled | Current spread snapshot + tick floor + stress; label as model |
 | Candle API caps at 4,000 rows | Long histories need windowed requests | Windowed backfill with rate limiter |
 | Current product list is current, not historical | Survivorship bias in universe tests | Conservative gates; note in diagnostics; retain all tested instruments |
-| Key permission text conflicts | Read-only key may not read positions/balances | Permission probe; paper works regardless; live blocked if reconciliation impossible |
-| No permission-introspection endpoint | Cannot prove a key is read-only without trying an order | Live requires explicit env flag + UI arming + trading key; read-only setup leaves live off |
+| Key permission text conflicts | Read-only key may not read positions/balances | Authenticated read probe; paper works regardless; live blocked if reconciliation impossible |
+| No permission-introspection endpoint | Cannot prove a key has order permission without trying an order | Never probe with an order. Arming verifies authentication with `GET /v2/wallet/balances` and requires `DELTA_LIVE_TRADING_ENABLED=true` plus typed UI arming; the exchange remains the final authority and rejects orders the key cannot place |
 | Spot `size` integer vs `min_order_size=1e-06` | Live fractional spot orders may fail | Paper uses fractional quantities; verify with a tiny live order only after a trading key exists |
 | Spot TDS not modelled | Paper spot P&L is optimistic vs live | Warning + sensitivity line; no tax filing |
 | Spot is long-only | Short signals cannot execute on spot | Skip/log; perps remain long/short |

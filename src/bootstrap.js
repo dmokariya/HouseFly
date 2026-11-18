@@ -185,6 +185,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     notifier,
   });
   let autoTrader = null;
+  let bootBackupTimer = null;
   const breakEngine = createBreakEngine({
     repos,
     audit: repos.audit,
@@ -225,6 +226,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     breakEngine,
     power,
     logger,
+    config,
   });
   const healthMonitor = createHealthMonitor({
     db,
@@ -242,7 +244,7 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   });
   validateRegistry();
   repos.strategies.upsertStrategies(strategyRows());
-  const runner = createStrategyRunner({ repos, logger });
+  const runner = createStrategyRunner({ repos, logger, config });
   const backtests = createBacktestService({ rootDir, repos, config, logger });
   const edgeService = createEdgeService({ repos, config, logger, notifier });
 
@@ -286,14 +288,15 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
   if (backupDue) {
     // Unref'd: a pending catch-up must never keep the process (or a test runner) alive
     // after shutdown. The scheduler still runs it at the normal cadence.
-    setTimeout(() => {
+    bootBackupTimer = setTimeout(() => {
       if (!scheduler.isRunning()) return;
       try {
         scheduler.runNow('backup');
       } catch (err) {
         logger.error('catch-up backup failed', { error: err.message });
       }
-    }, BOOT_BACKUP_GRACE_MS).unref?.();
+    }, BOOT_BACKUP_GRACE_MS);
+    bootBackupTimer.unref?.();
   }
   scheduler.register('vacuum', 86_400_000, () => {
     const last = repos.market.getSyncState('db:last_vacuum') || 0;
@@ -325,6 +328,30 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     safeMode,
     riskHashOk: config.riskStatus.ok,
   });
+
+  let closed = false;
+  /** Stops every background loop, closes sockets and releases SQLite/log handles once. */
+  async function close() {
+    if (closed) return;
+    closed = true;
+    if (bootBackupTimer) {
+      clearTimeout(bootBackupTimer);
+      bootBackupTimer = null;
+    }
+    scheduler.stop();
+    connections.stop();
+    try {
+      backtests?.close();
+    } catch {
+      /* already closed */
+    }
+    try {
+      db.close();
+    } catch {
+      /* already closed */
+    }
+    await logger.close();
+  }
 
   return {
     config,
@@ -359,5 +386,6 @@ export function bootstrap({ rootDir = ROOT, env = process.env } = {}) {
     startedAt,
     version: readVersion(rootDir),
     rootDir,
+    close,
   };
 }

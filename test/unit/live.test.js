@@ -14,57 +14,101 @@ function fakeAppState() {
 const audit = { append: () => {} };
 const logger = { warn: () => {}, info: () => {}, error: () => {} };
 
-test('live gate stays closed without env flag and with a read-only key', async () => {
+function probeClient({ throws = null } = {}) {
+  const calls = [];
+  return {
+    calls,
+    get: async (path, options) => {
+      calls.push({ method: 'GET', path, options });
+      if (throws) {
+        const err = new Error(throws);
+        err.code = throws;
+        throw err;
+      }
+      return { status: 200, data: { success: true, result: [] } };
+    },
+    post: async (path) => {
+      calls.push({ method: 'POST', path });
+      throw new Error('a live order must never be sent as a permission probe');
+    },
+  };
+}
+
+test('live gate verifies authentication with a read-only GET, never an order probe', async () => {
+  const closedClient = probeClient();
   const closed = createLiveGate({
-    client: { post: async () => ({}) },
+    client: closedClient,
     config: { envSummary: { liveTradingFlag: false } },
     appState: fakeAppState(),
     audit,
     logger,
   });
   await assert.rejects(closed.arm({ typed: 'ARM LIVE' }), (err) => err.code === 'ENV_FLAG_OFF');
+  assert.equal(closedClient.calls.length, 0);
 
-  const readOnly = createLiveGate({
-    client: {
-      post: async () => {
-        const err = new Error('unauthorized');
-        err.code = 'unauthorized_api_access';
-        throw err;
-      },
-    },
+  const client = probeClient();
+  const appState = fakeAppState();
+  const gate = createLiveGate({
+    client,
     config: { envSummary: { liveTradingFlag: true } },
-    appState: fakeAppState(),
+    appState,
     audit,
     logger,
   });
-  await assert.rejects(readOnly.arm({ typed: 'ARM LIVE' }), (err) => err.code === 'KEY_NOT_TRADING');
-
-  const trading = createLiveGate({
-    client: {
-      post: async () => {
-        const err = new Error('size below minimum');
-        err.code = 'less_than_order_min_size';
-        throw err;
-      },
-    },
-    config: { envSummary: { liveTradingFlag: true } },
-    appState: fakeAppState(),
-    audit,
-    logger,
-  });
-  const armed = await trading.arm({ typed: 'ARM LIVE' });
+  const armed = await gate.arm({ typed: 'ARM LIVE' });
   assert.equal(armed.canTrade, true);
+  assert.equal(armed.keyPermission, 'authenticated');
   assert.equal(armed.spotVerified, false);
-  assert.equal(trading.disarm().canTrade, false);
+  assert.deepEqual(client.calls, [
+    { method: 'GET', path: '/v2/wallet/balances', options: { auth: true } },
+  ]);
+  assert.equal(appState.get('live_armed'), 'on');
+  assert.equal(gate.disarm().canTrade, false);
+});
+
+test('rejected and non-auth error codes never open the live gate', async () => {
+  const codes = [
+    'unauthorized_api_access',
+    'invalid_api_key',
+    'invalid_signature',
+    'signature_expired',
+    'invalid_timestamp',
+    'ip_not_whitelisted_for_api_key',
+    'credentials_missing',
+    'http_401',
+    'http_403',
+    // The old substring heuristic treated any of these as proof of trading access.
+    'less_than_order_min_size',
+    'invalid_ip',
+    'invalid',
+  ];
+  for (const code of codes) {
+    const client = probeClient({ throws: code });
+    const appState = fakeAppState();
+    const gate = createLiveGate({
+      client,
+      config: { envSummary: { liveTradingFlag: true } },
+      appState,
+      audit,
+      logger,
+    });
+    await assert.rejects(
+      gate.arm({ typed: 'ARM LIVE' }),
+      (err) => err.code === 'KEY_NOT_VERIFIED',
+      `code ${code} must not authenticate a key`,
+    );
+    assert.equal(appState.get('live_armed', 'off'), 'off');
+    assert.equal(gate.status().canTrade, false);
+    assert.ok(gate.status().blockers.includes('key_not_verified'));
+    assert.equal(client.calls.filter((call) => call.method === 'POST').length, 0);
+  }
 });
 
 function boot(t) {
   const root = makeTempRoot();
   const ctx = bootstrap({ rootDir: root, env: { NODE_ENV: 'test', HOUSEFLY_DISABLE_NETWORK: '1' } });
   t.after(async () => {
-    ctx.scheduler.stop();
-    ctx.db.close();
-    await ctx.logger.close();
+    await ctx.close();
     removeTempRoot(root);
   });
   ctx.repos.market.upsertProducts([

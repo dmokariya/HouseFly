@@ -80,12 +80,7 @@ export function createApp({ rootDir, env } = {}) {
       server.closeIdleConnections?.();
       setTimeout(() => server.closeAllConnections?.(), 250).unref?.();
     });
-    try {
-      context.db.close();
-    } catch {
-      /* already closed */
-    }
-    await logger.close();
+    await context.close();
   }
 
   function listen(port = config.app.port, host = config.app.host) {

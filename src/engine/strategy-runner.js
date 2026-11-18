@@ -3,6 +3,7 @@ import { evaluateCandidate, detectConflict } from './decision.js';
 import { classifyRegime } from './regime.js';
 import { aggregateCandles, stdev } from '../strategies/lib.js';
 import { atr } from '../market/indicators.js';
+import { buildBacktestGateMap, cellKey } from './eligibility.js';
 
 const FOUR_HOURS = 4 * 3_600_000;
 const DAY = 86_400_000;
@@ -23,7 +24,7 @@ const NOISE_REASONS = new Set([
  * Evaluates all 15 strategies over every symbol with enough closed candles and writes
  * shadow signals, rejection reasons and conflict records. No orders, no wallet writes.
  */
-export function createStrategyRunner({ repos, logger }) {
+export function createStrategyRunner({ repos, logger, config = {} }) {
   function buildCrossSection() {
     const { rows } = repos.market.latestUniverse();
     const eligible = rows.filter((row) => row.eligible && row.market_type === 'perp');
@@ -59,6 +60,7 @@ export function createStrategyRunner({ repos, logger }) {
     const products = repos.market.listProducts().filter((product) => product.tradeable);
     const universeMap = new Map(repos.market.latestUniverse().rows.map((row) => [row.symbol, row]));
     const crossSection = buildCrossSection();
+    const gateState = buildBacktestGateMap(repos, config?.riskLimits);
 
     const decisions = [];
     const accepted = [];
@@ -68,6 +70,7 @@ export function createStrategyRunner({ repos, logger }) {
     let duplicates = 0;
     let errors = 0;
     let symbols = 0;
+    let backtestGated = 0;
 
     for (const product of products) {
       const candles1h = repos.market.getCandles(product.symbol, '1h', 320);
@@ -151,6 +154,9 @@ export function createStrategyRunner({ repos, logger }) {
           continue;
         }
 
+        const gate = gateState.cells.get(cellKey(strategy.id, regime.regime, product.market_type));
+        const backtestEligible = Boolean(gate?.eligible);
+        const gateReasons = gate?.reasons ?? ['no_backtest_cell'];
         const result = repos.strategies.insertSignal({
           ts: Date.now(),
           bar_ts: barTsByTimeframe[strategy.primary] ?? barTsByTimeframe['1h'],
@@ -170,7 +176,15 @@ export function createStrategyRunner({ repos, logger }) {
           mode: 'shadow',
           status: 'shadow',
           reasons_json: JSON.stringify(signal.reasons || []),
-          features_json: JSON.stringify(signal.features || {}),
+          features_json: JSON.stringify({
+            ...(signal.features || {}),
+            universeEligible: eligible,
+            backtestGate: {
+              eligible: backtestEligible,
+              reasons: gateReasons,
+              runId: gateState.runId,
+            },
+          }),
         });
         if (result.changes === 0) {
           duplicates += 1;
@@ -183,6 +197,23 @@ export function createStrategyRunner({ repos, logger }) {
           side: signal.action,
           strategy: strategy.id,
         });
+        if (!backtestEligible) {
+          backtestGated += 1;
+          decisions.push({
+            ts: Date.now(),
+            strategy_id: strategy.id,
+            symbol: product.symbol,
+            action: 'no_trade',
+            reason: 'backtest_gate_not_passed',
+            detail: {
+              side: signal.action,
+              regime: regime.regime,
+              marketType: product.market_type,
+              gateReasons,
+              backtestRun: gateState.runId,
+            },
+          });
+        }
       }
     }
 
@@ -215,6 +246,7 @@ export function createStrategyRunner({ repos, logger }) {
       signals,
       rejected,
       duplicates,
+      backtestGated,
       conflicts,
       errors,
       decisions: decisions.length,

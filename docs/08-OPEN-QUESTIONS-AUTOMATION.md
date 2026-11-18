@@ -53,10 +53,11 @@ Reviewed against the original brief; three changes adopted:
    have different fees, directionality and funding, so they must not share a score,
    gates, rank or allocation. Rank is percentile within the same state and market type.
    (Affects `docs/03` §4/§5, `docs/05` schema/Scorecard, `docs/07` checklist/F36.)
-2. **Trading-permission probe** added as an M2 hard gate: an intentionally invalid order
-   (price outside the price band) distinguishes `unauthorized_api_access` from a
-   validation error without ever creating an order; indeterminate results fall back to
-   user confirmation in the Delta UI. (Affects `docs/04` live gate 3, `docs/07` M2.)
+2. **Authentication probe** replaced the earlier trading-permission order probe (2026-11-18).
+   Arming now performs a signed `GET /v2/wallet/balances`; HouseFly never sends an order to
+   test permissions. Exact Delta error codes (`invalid_api_key`, `invalid_signature`,
+   `unauthorized_api_access`, …) keep the gate closed. Order permission is enforced by the
+   exchange at order time. (Affects `docs/04` live gate 3, `docs/02` gaps.)
 3. **Funding-unit verification elevated to a hard M3 blocker** — a wrong unit changes
    funding costs 100× and invalidates every friction multiple and Edge Score; funding
    cells stay unscored until the unit is proven three ways. Ticker `oi_value` gets the
@@ -70,7 +71,7 @@ is the single breach-behaviour flag (Q5).
 
 | Item | Why it matters | How it is resolved |
 |------|----------------|--------------------|
-| Trading-permission proof | No permission-introspection endpoint; a read only proves read access | **M2 permission probe:** submit an intentionally invalid order (price outside price band) and distinguish `unauthorized_api_access` from a validation error. Both outcomes reject; no order is ever created. Indeterminate ordering → user confirms permissions in the Delta UI. See live gate 3 |
+| Trading-permission proof | No permission-introspection endpoint; a read only proves read access | **Never probe with an order.** Arming verifies authentication with `GET /v2/wallet/balances`; exact auth-error codes keep the gate closed. The exchange rejects orders the key cannot place. See live gate 3 |
 | Read-only key account access | **RESOLVED 2026-11-16:** signed `GET /v2/wallet/balances` (200, 7 assets) and `GET /v2/positions/margined` (200, 0 positions) succeeded with the read-only key through the trueIP proxy | No permission matrix needed for reads. Live ordering stays blocked by key permission + env flag + manual arming |
 | Spot `size` field for fractional orders | Integer schema conflicts with `min_order_size=1e-06` | Verify with a tiny live spot order only after a trading key is provided; paper uses fractional simulation |
 | Funding candle units | Values look like percent per interval, not fractions; a wrong unit changes funding costs 100× and invalidates every friction multiple and Edge Score | **RESOLVED 2026-11-16.** Delta's own product sample proves the unit: ticker `fr=0.01` aligns with `annualized_funding=10.95` (0.01% × 3 funding intervals/day × 365 = 10.95). `FUNDING:` candle values are therefore **percent per funding interval**; the backtest divides by 100 and charges at each product interval. Regression-tested for long/short sign, interval accrual and no-history behaviour. `annualized_funding` is a maximum-allowed field, not the current rate |
@@ -118,7 +119,7 @@ is the single breach-behaviour flag (Q5).
 | Candle cap 4,000 rows | Windowed backfill | Rate-limited windows |
 | Current product list only | Survivorship bias | State the bias in diagnostics; conservative gates |
 | Key permission ambiguity | Account reads may fail with read-only key | Permission probe; paper works; live blocked |
-| No permission introspection | Cannot prove read-only without an order | Env flag + arming + trading key; live off by default |
+| No permission introspection | Cannot prove order access without an order | Env flag + typed arming + authenticated read probe; live off by default |
 | Spot `size` field vs `min_order_size=1e-06` | Live fractional spot sizing may fail | Paper uses fractional quantities; verify with a tiny live order only after a trading key is provided |
 | Spot TDS not modelled | Paper spot P&L is optimistic vs live | Warning in Paper Wallet/diagnostics; optional TDS sensitivity line; no tax filing |
 | Spot is long-only | Short signals cannot be executed on spot | Skip or route to the matching perp only if the strategy explicitly allows it |

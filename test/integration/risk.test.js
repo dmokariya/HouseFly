@@ -8,9 +8,7 @@ function boot(t) {
   const root = makeTempRoot();
   const ctx = bootstrap({ rootDir: root, env: { NODE_ENV: 'test', HOUSEFLY_DISABLE_NETWORK: '1' } });
   t.after(async () => {
-    ctx.scheduler.stop();
-    ctx.db.close();
-    await ctx.logger.close();
+    await ctx.close();
     removeTempRoot(root);
   });
   const product = normalizeProduct({

@@ -1916,7 +1916,7 @@ function renderSettings() {
   for (const [label, value, ok] of [
     ['Env flag', live.envFlag ? 'on' : 'off', live.envFlag],
     ['Armed', live.armed ? 'yes' : 'no', live.armed],
-    ['Key permission', live.keyPermission || 'unknown', live.keyPermission === 'trading'],
+    ['Key access', live.keyVerified ? 'authenticated' : 'unverified', live.keyVerified],
     ['Spot verified', live.spotVerified ? 'yes' : 'no', live.spotVerified],
   ]) {
     const chip = document.createElement('span');

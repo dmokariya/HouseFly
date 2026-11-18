@@ -501,14 +501,13 @@ Live ordering requires **all** of:
 
 1. `DELTA_LIVE_TRADING_ENABLED=true` in `.env` (default absent/false).
 2. API key and secret configured; key venue matches India production.
-3. Key has trading permission, proven by a **permission probe that cannot place an order**:
-   submit an intentionally invalid order (limit price outside the product's price band) and
-   distinguish `unauthorized_api_access` (no trading permission) from a validation error
-   such as `price_band` (permission present, order rejected before creation). Both outcomes
-   reject; no order and no position is ever created by this probe. If Delta validates
-   before authorizing, the probe is indeterminate and the user must confirm the key's
-   permissions in the Delta API-management UI instead. No position is ever opened "to
-   test" permission.
+3. The key **authenticates** on a safe read-only request (`GET /v2/wallet/balances`).
+   HouseFly never probes order permission with an order, not even an intentionally invalid
+   one. Delta exposes no permission-introspection endpoint, so order permission cannot be
+   proven locally; the exchange remains the final authority and rejects any order the key
+   cannot place. Authentication failures (`invalid_api_key`, `invalid_signature`,
+   `unauthorized_api_access`, etc.) are matched by exact Delta error code, never by
+   substring.
 4. User has armed live mode in Settings with a typed confirmation.
 5. Risk limits approved and hash-valid.
 6. Reconciliation clean; no orphans/unknown orders.

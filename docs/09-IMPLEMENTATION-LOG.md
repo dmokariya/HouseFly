@@ -841,3 +841,60 @@ that AutoTrader filtered by shadow status and side but not by the signal's unive
 - `npm run test:e2e` → **9/9 subtests pass**; console errors, page errors and failed
   requests are all asserted empty.
 - `npm run audit` → clean.
+
+---
+
+## Safe live probe, strict paper eligibility, teardown (2026-11-18)
+
+### Live gate: no order probe, exact error codes
+
+- `probePermission()` no longer sends `POST /v2/orders` with a micro size/price. The audit
+  was right that an exchange-accepted probe would be a real live trade.
+- Arming now performs one signed read, `GET /v2/wallet/balances`, and opens the gate only
+  when it authenticates. The probe never creates an order or a position.
+- Delta has no permission-introspection endpoint, so order permission is not inferred from
+  a read. `DELTA_LIVE_TRADING_ENABLED=true` plus the typed `ARM LIVE` confirmation remain
+  mandatory; the exchange is the final authority and rejects orders a read-only key cannot
+  place.
+- Error handling matches **exact** Delta codes from a fixed set
+  (`unauthorized_api_access`, `invalid_api_key`, `invalid_signature`, `signature_expired`,
+  `ip_not_whitelisted_for_api_key`, `credentials_missing`, `http_401/403`, …). The old
+  `/size|price|band|invalid|min|max|leverage|margin|order/i` heuristic is gone; a substring
+  such as `invalid` can no longer mark a read-only key as trading-capable.
+- State uses a new `key_access=authenticated` value. Legacy `key_permission=trading` from
+  the old probe is deliberately ignored. Settings shows **Key access: authenticated/
+  unverified**.
+
+### Paper execution requires a passing backtest cell
+
+- New `src/engine/eligibility.js` reads the latest completed backtest run and evaluates the
+  exact `(strategy, regime, market_type)` cell against `LCB > 0`, `PF >= 1.2` and
+  `friction_multiple >= 3` (the minimum comes from the approved risk limits).
+- `AutoTrader.run()` rejects with `backtest_gate_not_passed` (including per-gate reasons
+  and the run id) when the run/cell is missing or fails. Missing evidence is not eligible
+  evidence. The same guard applies to legacy signals already in the database.
+- `strategy-runner` computes the gate once per run, stores
+  `features.backtestGate = { eligible, reasons, runId }` (plus `universeEligible`) on every
+  signal, and writes a `no_trade / backtest_gate_not_passed` decision for gated signals.
+  Shadow evidence is still collected; only entries are blocked.
+- `HOUSEFLY_ALLOW_GATED_PAPER=1` is the explicit debug override; it logs a warning and is
+  documented in `.env.example`.
+
+### Teardown and hanging tests
+
+- `bootstrap()` now returns an idempotent `close()` that clears the catch-up backup timer,
+  stops the scheduler and connections, terminates the backtest worker, closes SQLite and
+  the logger. `createApp.close()` delegates to it.
+- Every test that boots via `bootstrap()` now calls `await ctx.close()` in `t.after`;
+  HTTP tests already call `app.close()`. No test leaves a timer, worker, socket or DB
+  handle behind.
+- The earlier unref of the 90s boot-backup timer remains; that was the cause of the old
+  per-file 90s hang.
+
+### Verification
+
+- `npm run test:unit` → **94/94 pass**.
+- `node --test test/integration/paper.test.js` → **15/15 pass**, including no-run,
+  failing-gate, passing-cell and debug-override cases.
+- `npm test` → **144/144 pass, 0 fail, 6.6s**; the runner exits on its own with no hang.
+- `npm run audit` → clean.

@@ -193,6 +193,9 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
     logLevel: effectiveEnv.HOUSEFLY_LOG_LEVEL || 'info',
     runtime: {
       disableNetwork: effectiveEnv.HOUSEFLY_DISABLE_NETWORK === '1',
+      // Debug-only escape hatch: lets paper entries bypass the backtest gate. Never
+      // enable this for normal operation.
+      allowGatedPaper: effectiveEnv.HOUSEFLY_ALLOW_GATED_PAPER === '1',
     },
     paths: {
       configDir: path.join(rootDir, 'config'),

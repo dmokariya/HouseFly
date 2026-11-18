@@ -35,9 +35,10 @@ HOUSEFLY_UI_TOKEN=          # optional local access token
 HOUSEFLY_WEBHOOK_URL=       # optional notification webhook
 ```
 
-- `DELTA_LIVE_TRADING_ENABLED=false` is the default. Live orders require this to be `true`
-  **and** a UI arming step **and** a trading-permission key. A read-only key therefore
-  cannot place an order through HouseFly.
+- `DELTA_LIVE_TRADING_ENABLED=false` is the default. Live orders require this to be `true`,
+  a UI arming step, and a key the exchange accepts for order placement. Arming proves only
+  authentication (a signed read), never by submitting an order; a read-only key therefore
+  cannot place an order because the exchange rejects it.
 - The app never writes `.env` from the UI. Key changes are a manual file edit + restart.
 
 ### 1.3 Permission model

@@ -153,10 +153,8 @@ test('acceptance: paper day, breach, Break, backup/drill and crash recovery', as
 
   const recovered = bootAt(root);
   t.after(async () => {
-    recovered.scheduler.stop();
-    recovered.db.close();
-    await recovered.logger.close();
-    await ctx.logger.close();
+    await recovered.close();
+    await ctx.close();
     removeTempRoot(root);
   });
   assert.equal(recovered.power.snapshot().power, 'on');

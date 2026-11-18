@@ -70,17 +70,88 @@ function seedMarket(ctx) {
   ctx.repos.market.upsertTickers([tickerPerp, tickerSpot]);
 }
 
-function bootPaper(t) {
+function bootPaper(t, envOverrides = {}) {
   const root = makeTempRoot();
-  const ctx = bootstrap({ rootDir: root, env: { NODE_ENV: 'test', HOUSEFLY_DISABLE_NETWORK: '1' } });
+  const ctx = bootstrap({
+    rootDir: root,
+    env: { NODE_ENV: 'test', HOUSEFLY_DISABLE_NETWORK: '1', ...envOverrides },
+  });
   t.after(async () => {
-    ctx.scheduler.stop();
-    ctx.db.close();
-    await ctx.logger.close();
+    await ctx.close();
     removeTempRoot(root);
   });
   seedMarket(ctx);
   return { ctx, root };
+}
+
+function seedBacktestCell(ctx, overrides = {}) {
+  const runId = ctx.repos.backtest.createRun({ test: true });
+  ctx.repos.backtest.insertCells([
+    {
+      run_id: runId,
+      strategy_id: 'S01',
+      version: '1.0.0',
+      params_json: '{}',
+      market_type: 'perp',
+      regime: 'BULLISH',
+      trades: 150,
+      wins: 80,
+      losses: 70,
+      win_rate: 0.53,
+      gross_pnl: 1000,
+      fees: 10,
+      spread_cost: 5,
+      slippage_cost: 5,
+      funding_cost: 2,
+      net_pnl: 900,
+      profit_factor: 1.6,
+      expectancy: 6,
+      avg_win: 20,
+      avg_loss: 10,
+      payoff: 2,
+      max_dd_pct: 5,
+      consistency: 0.7,
+      friction_multiple: 4,
+      sharpe: 1,
+      lcb: 1.5,
+      stability: 0.8,
+      gated: 0,
+      gate_reasons_json: '[]',
+      wf_json: '{}',
+      symbols_json: '{}',
+      funding_excluded: 0,
+      ...overrides,
+    },
+  ]);
+  ctx.repos.backtest.finishRun(runId, { status: 'complete', summary: {}, report: 'test' });
+  return runId;
+}
+
+function insertShadowSignal(ctx, overrides = {}) {
+  const ts = Date.now();
+  const inserted = ctx.repos.strategies.insertSignal({
+    ts,
+    bar_ts: ts,
+    strategy_id: 'S01',
+    version: '1.0.0',
+    symbol: 'BTCUSD',
+    market_type: 'perp',
+    regime: 'BULLISH',
+    regime_confidence: 0.6,
+    eligible: 1,
+    side: 'long',
+    entry: 100,
+    stop: 95,
+    target: 110,
+    rr: 2,
+    time_stop_hours: 48,
+    mode: 'shadow',
+    status: 'shadow',
+    reasons_json: '[]',
+    features_json: '{}',
+    ...overrides,
+  });
+  return Number(inserted.lastInsertRowid);
 }
 
 test('wallet seeds USD perps margin and INR spot cash once', (t) => {
@@ -90,9 +161,7 @@ test('wallet seeds USD perps margin and INR spot cash once', (t) => {
   // Re-boot the same root: no duplicate seeding.
   const second = bootstrap({ rootDir: root, env: { NODE_ENV: 'test', HOUSEFLY_DISABLE_NETWORK: '1' } });
   t.after(async () => {
-    second.scheduler.stop();
-    second.db.close();
-    await second.logger.close();
+    await second.close();
   });
   assert.equal(second.repos.wallet.get('USD').available, 10_000);
   assert.equal(second.repos.wallet.get('INR').available, 100_000);
@@ -301,30 +370,10 @@ test('position manager closes on stop, target and time', (t) => {
 
 test('AutoTrader opens one paper position per signal and never duplicates it', (t) => {
   const { ctx } = bootPaper(t);
+  seedBacktestCell(ctx);
   ctx.power.on({ actor: 'test' });
   ctx.autoTrader.start({ actor: 'test' });
-  const inserted = ctx.repos.strategies.insertSignal({
-    ts: Date.now(),
-    bar_ts: Date.now(),
-    strategy_id: 'S01',
-    version: '1.0.0',
-    symbol: 'BTCUSD',
-    market_type: 'perp',
-    regime: 'BULLISH',
-    regime_confidence: 0.6,
-    eligible: 1,
-    side: 'long',
-    entry: 100,
-    stop: 95,
-    target: 110,
-    rr: 2,
-    time_stop_hours: 48,
-    mode: 'shadow',
-    status: 'shadow',
-    reasons_json: '[]',
-    features_json: '{}',
-  });
-  const signalId = Number(inserted.lastInsertRowid);
+  const signalId = insertShadowSignal(ctx);
 
   const first = ctx.autoTrader.run();
   assert.equal(first.opened, 1);
@@ -333,6 +382,57 @@ test('AutoTrader opens one paper position per signal and never duplicates it', (
 
   const second = ctx.autoTrader.run();
   assert.equal(second.opened, 0);
+  assert.equal(ctx.repos.positions.openCount(), 1);
+});
+
+test('AutoTrader blocks paper entries until the exact backtest cell passes', (t) => {
+  const { ctx } = bootPaper(t);
+  ctx.power.on({ actor: 'test' });
+  ctx.autoTrader.start({ actor: 'test' });
+  insertShadowSignal(ctx);
+
+  // No completed backtest run at all: a missing gate is not an eligible gate.
+  const blocked = ctx.autoTrader.run();
+  assert.equal(blocked.opened, 0);
+  assert.equal(ctx.repos.positions.openCount(), 0);
+  const missing = blocked.rejected.find((row) => row.reason === 'backtest_gate_not_passed');
+  assert.ok(missing, 'expected a backtest gate rejection');
+  assert.deepEqual(missing.gateReasons, ['no_backtest_cell']);
+  assert.equal(missing.backtestRun, null);
+
+  // A passing cell for (S01, BULLISH, perp) unlocks only that cell.
+  seedBacktestCell(ctx);
+  const opened = ctx.autoTrader.run();
+  assert.equal(opened.opened, 1);
+  assert.equal(ctx.repos.positions.openCount(), 1);
+});
+
+test('AutoTrader reports the failing backtest gates', (t) => {
+  const { ctx } = bootPaper(t);
+  seedBacktestCell(ctx, { lcb: -0.5, profit_factor: 1.1, friction_multiple: 1.2 });
+  ctx.power.on({ actor: 'test' });
+  ctx.autoTrader.start({ actor: 'test' });
+  insertShadowSignal(ctx);
+
+  const result = ctx.autoTrader.run();
+  assert.equal(result.opened, 0);
+  assert.equal(ctx.repos.positions.openCount(), 0);
+  const rejection = result.rejected.find((row) => row.reason === 'backtest_gate_not_passed');
+  assert.ok(rejection, 'expected a backtest gate rejection');
+  assert.ok(rejection.gateReasons.includes('backtest_lcb_not_positive'));
+  assert.ok(rejection.gateReasons.includes('backtest_profit_factor_below_1.2'));
+  assert.ok(rejection.gateReasons.includes('backtest_friction_multiple_below_min'));
+});
+
+test('Debug override allows gated paper entries explicitly', (t) => {
+  const { ctx } = bootPaper(t, { HOUSEFLY_ALLOW_GATED_PAPER: '1' });
+  ctx.power.on({ actor: 'test' });
+  ctx.autoTrader.start({ actor: 'test' });
+  insertShadowSignal(ctx);
+
+  const result = ctx.autoTrader.run();
+  assert.equal(result.opened, 1);
+  assert.equal(result.rejected.length, 0);
   assert.equal(ctx.repos.positions.openCount(), 1);
 });
 

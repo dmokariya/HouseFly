@@ -13,9 +13,7 @@ test('runner evaluates all 15 strategies over seeded candles', (t) => {
     env: { NODE_ENV: 'test', HOUSEFLY_DISABLE_NETWORK: '1' },
   });
   t.after(async () => {
-    ctx.scheduler.stop();
-    ctx.db.close();
-    await ctx.logger.close();
+    await ctx.close();
     removeTempRoot(root);
   });
 

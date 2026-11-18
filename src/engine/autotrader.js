@@ -1,3 +1,5 @@
+import { buildBacktestGateMap, cellKey } from './eligibility.js';
+
 export class TraderError extends Error {
   constructor(code, message, status = 409, details = {}) {
     super(message);
@@ -12,7 +14,18 @@ export class TraderError extends Error {
  * AutoTrader controls new paper entries only. Position management keeps running while
  * AutoTrader is off. Entries are blocked by Power OFF, Break mode and the risk caps.
  */
-export function createAutoTrader({ appState, audit, repos, execution, breakEngine, power, logger }) {
+export function createAutoTrader({
+  appState,
+  audit,
+  repos,
+  execution,
+  breakEngine,
+  power,
+  logger,
+  config = {},
+}) {
+  let debugOverrideLogged = false;
+
   function isOn() {
     return appState.get('auto_trader', 'off') === 'on';
   }
@@ -57,6 +70,15 @@ export function createAutoTrader({ appState, audit, repos, execution, breakEngin
       );
     if (!signals.length) return { skipped: 'no_signals' };
 
+    // Capital preservation: paper entries also require the exact strategy/regime/market
+    // cell to have passed the latest backtest. A missing run or cell is a rejection.
+    const allowGatedPaper = config?.runtime?.allowGatedPaper === true;
+    const gates = allowGatedPaper ? null : buildBacktestGateMap(repos, config?.riskLimits);
+    if (allowGatedPaper && !debugOverrideLogged) {
+      debugOverrideLogged = true;
+      logger.warn('paper entries bypass backtest gate (debug override)');
+    }
+
     const seen = new Set();
     const opened = [];
     const rejected = [];
@@ -67,6 +89,20 @@ export function createAutoTrader({ appState, audit, repos, execution, breakEngin
       if (Number(signal.eligible) !== 1) {
         rejected.push({ signal: signal.id, symbol: signal.symbol, reason: 'not_universe_eligible' });
         continue;
+      }
+      if (gates) {
+        const gate = gates.cells.get(cellKey(signal.strategy_id, signal.regime, signal.market_type));
+        if (!gate?.eligible) {
+          rejected.push({
+            signal: signal.id,
+            symbol: signal.symbol,
+            strategy: signal.strategy_id,
+            reason: 'backtest_gate_not_passed',
+            gateReasons: gate?.reasons ?? ['no_backtest_cell'],
+            backtestRun: gates.runId,
+          });
+          continue;
+        }
       }
       if (repos.orders.bySignal(signal.id)) continue;
       if (opened.length >= 3) break;
@@ -88,7 +124,7 @@ export function createAutoTrader({ appState, audit, repos, execution, breakEngin
         rejected.push({ signal: signal.id, symbol: signal.symbol, reason: result.reason });
       }
     }
-    return { opened: opened.length, positions: opened, rejected };
+    return { opened: opened.length, positions: opened, rejected, backtestRun: gates?.runId ?? null };
   }
 
   return { start, stop, run, isOn };
