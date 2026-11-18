@@ -74,6 +74,9 @@ live; it still shadows everywhere.
 | S14 | Funding Rate Extreme Fade | 1h / 4h | HIGH_VOL, BULL, BEAR | Crowded funding extremes mean-revert. |
 | S15 | Prior-Day Range Fade | 1h / 1d | SIDEWAYS, LOW_VOL | Prior-day extremes reject in a range. |
 
+The implementation labels the trend regimes `BULLISH` and `BEARISH`; this table uses the
+short forms `BULL` and `BEAR`. They mean the same cells.
+
 ### 2.1 Spot applicability
 
 HouseFly now trades **crypto perps + spot**. Spot is **long-only** and INR-quoted; it has no
@@ -265,6 +268,22 @@ The execution-parameter optimizer found only overfit candidates (S02: +6.52 IS e
 Stored reports: `data/reports/backtest-2.md` and `.json` (run #1 preserved). Every cell row
 records the strategy version and parameter snapshot. Results are updated only by new runs;
 old reports are never overwritten.
+
+**Correction, 2026-11-18:** the original headline counted all 119 cells, but 61 can never
+be eligible because the strategy is not allowed in that regime. The honest denominator for
+that run was **58 regime-eligible cells**. A read-only review also found validation defects
+(p-value calibration, no once-only holdout, incomplete trial count, sign-agnostic
+stability, one-day purge, gap-through-stop fills, forming higher-timeframe bars). Those are
+fixed in the engine.
+
+**Corrected run #8 (365 days):** 86,239 trades, **129 cells, 62 regime-eligible, 0
+live-eligible**. One cell, **S13/SIDEWAYS/perp**, now clears every gate except stability:
+324 trades, net **3,982.84**, PF **1.77**, friction **5.65× / 4.38× / 3.58×** at 1×/2×/3×,
+LCB **7.12**, DD **4.15%**, consistency **0.75**, stability **0.21** (one fold has negative
+OOS expectancy). Its portfolio-constrained net is **−155.45**, so the standalone edge does
+not survive the concurrency/allocation pass. It is a research candidate, not a promotion.
+The optimizer adjusted p-value is **1.0** for all three scanned strategies; their
+in-sample and validation signs still flip.
 
 - data range and cost model;
 - in-sample, validation, OOS and forward-paper trades, net P&L, PF, expectancy, DD,

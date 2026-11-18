@@ -2,6 +2,13 @@ import { atr } from '../market/indicators.js';
 import { entryFill, exitFill, liquidationPrice } from './costs.js';
 import { classifyRegime } from '../engine/regime.js';
 
+const RESOLUTION_MS = {
+  '15m': 15 * 60_000,
+  '1h': 3_600_000,
+  '4h': 4 * 3_600_000,
+  '1d': 86_400_000,
+};
+
 function indexAtOrBefore(series, ts) {
   let low = 0;
   let high = series.length - 1;
@@ -18,8 +25,13 @@ function indexAtOrBefore(series, ts) {
   return answer;
 }
 
-function sliceUpTo(series, ts, limit) {
-  const index = indexAtOrBefore(series, ts);
+/**
+ * Bars whose close is at or before `ts`. Candle timestamps are bar-open times, so a bar is
+ * only usable once `ts + resolution <= decision time`. This prevents a 4h bar from being
+ * read halfway through its own window by a 15m strategy.
+ */
+function sliceUpTo(series, ts, limit, resolutionMs = 0) {
+  const index = indexAtOrBefore(series, ts - resolutionMs);
   if (index < 0) return [];
   return series.slice(Math.max(0, index - limit + 1), index + 1);
 }
@@ -84,6 +96,7 @@ export function simulateStrategy({
   tradeParams = {},
   latencyBars = 1,
   startTs = 0,
+  endTs = Infinity,
 }) {
   const primary = strategy.primary;
   const bars = series.candles[primary];
@@ -123,7 +136,12 @@ export function simulateStrategy({
       position.side === 'long'
         ? (exitRaw - position.entryRaw) * position.qty * contractValue
         : (position.entryRaw - exitRaw) * position.qty * contractValue;
-    const fees = (entryCosts.fill + exitFillPrice) * position.qty * contractValue * model.feeRate;
+    const entryFeeRate = model.entryFeeRate ?? model.feeRate;
+    const exitFeeRate = model.exitFeeRate ?? model.feeRate;
+    const fees =
+      (entryCosts.fill * entryFeeRate + exitFillPrice * exitFeeRate) *
+      position.qty *
+      contractValue;
     const spreadCost = (entryCosts.spreadPerUnit + exitSpread) * position.qty * contractValue;
     const slippageCost = (entryCosts.slipPerUnit + exitSlip) * position.qty * contractValue;
     const funding = position.fundingCost || 0;
@@ -151,14 +169,19 @@ export function simulateStrategy({
       mae_pct: position.maePct,
       partial: position.partial ? 1 : 0,
       liquidation: exitReason === 'liquidation' ? 1 : 0,
+      notional: position.notional,
+      margin: marketType === 'perp' ? position.notional / risk.maxLeverage : position.notional,
       bars_held: bar ? Math.round((exitTs - position.entryTs) / (bars[1].ts - bars[0].ts)) : null,
     });
     position = null;
   }
 
+  let lastBar = null;
   for (let i = warmup; i < bars.length; i += 1) {
     const bar = bars[i];
     if (bar.ts < startTs) continue;
+    if (bar.ts > endTs) break;
+    lastBar = bar;
 
     if (pending && i === pending.entryIndex) {
       const side = pending.side;
@@ -201,6 +224,7 @@ export function simulateStrategy({
             side,
             entryTs: bar.ts,
             entryRaw,
+            notional: entryRaw * qty * contractValue,
             stop,
             target: pending.target,
             qty,
@@ -254,9 +278,17 @@ export function simulateStrategy({
         (long ? bar.high >= position.target : bar.low <= position.target);
 
       if (liqHit) {
-        closePosition(position.liq, bar.ts, 'liquidation', bar);
+        // A gap through liquidation fills at the open, not at the theoretical level.
+        const fill = long
+          ? Math.min(position.liq, Number.isFinite(bar.open) ? bar.open : position.liq)
+          : Math.max(position.liq, Number.isFinite(bar.open) ? bar.open : position.liq);
+        closePosition(fill, bar.ts, 'liquidation', bar);
       } else if (stopHit) {
-        closePosition(position.stop, bar.ts, position.trailingAtr ? 'trailing' : 'stop', bar);
+        // A gap through a stop fills at the first available price (the bar open).
+        const fill = long
+          ? Math.min(position.stop, Number.isFinite(bar.open) ? bar.open : position.stop)
+          : Math.max(position.stop, Number.isFinite(bar.open) ? bar.open : position.stop);
+        closePosition(fill, bar.ts, position.trailingAtr ? 'trailing' : 'stop', bar);
       } else if (targetHit) {
         closePosition(position.target, bar.ts, 'target', bar);
       } else if (position.timeStopMs && bar.ts - position.entryTs >= position.timeStopMs) {
@@ -275,22 +307,29 @@ export function simulateStrategy({
     }
 
     if (!position && !pending) {
-      const t = bar.ts;
+      // The signal is evaluated at the close of the current bar; entries fill at the next
+      // bar open. Every context series therefore includes only bars that have closed.
+      const decisionTs = bar.ts + (RESOLUTION_MS[primary] || 0);
+      const closed1h = sliceUpTo(series.candles['1h'], decisionTs, 300, RESOLUTION_MS['1h']);
+      const regimeRow = latestRegime(
+        series.regimes,
+        closed1h.length ? closed1h[closed1h.length - 1].ts : decisionTs - RESOLUTION_MS['1h'],
+      );
       const context = {
         symbol,
         marketType,
-        now: t,
+        now: decisionTs,
         candles: {
-          '15m': sliceUpTo(series.candles['15m'], t, 420),
-          '1h': sliceUpTo(series.candles['1h'], t, 300),
-          '4h': sliceUpTo(series.candles['4h'], t, 260),
-          '1d': sliceUpTo(series.candles['1d'], t, 40),
+          '15m': sliceUpTo(series.candles['15m'], decisionTs, 420, RESOLUTION_MS['15m']),
+          '1h': closed1h,
+          '4h': sliceUpTo(series.candles['4h'], decisionTs, 260, RESOLUTION_MS['4h']),
+          '1d': sliceUpTo(series.candles['1d'], decisionTs, 40, RESOLUTION_MS['1d']),
         },
-        regime: latestRegime(series.regimes, t) || { regime: 'UNKNOWN', confidence: 0, inputs: {} },
+        regime: regimeRow || { regime: 'UNKNOWN', confidence: 0, inputs: {} },
         funding: series.funding
-          ? sliceUpTo(series.funding, t, 40).map((entry) => entry.value)
+          ? sliceUpTo(series.funding, decisionTs, 40, RESOLUTION_MS['1h']).map((entry) => entry.value)
           : null,
-        crossSection: latestSnapshot(series.crossSections, t),
+        crossSection: latestSnapshot(series.crossSections, decisionTs),
         params: { ...strategy.params, ...(tradeParams?.strategy || {}) },
       };
 
@@ -333,7 +372,9 @@ export function simulateStrategy({
       }
       if (i + latencyBars >= bars.length) continue;
       const regimeNow =
-        latestRegime(series.regimes, t) || classifyRegime(context.candles['1h']);
+        context.regime.regime !== 'UNKNOWN'
+          ? context.regime
+          : classifyRegime(context.candles['1h']);
       pending = {
         entryIndex: i + latencyBars,
         side: signal.action,
@@ -345,9 +386,8 @@ export function simulateStrategy({
     }
   }
 
-  if (position) {
-    const last = bars[bars.length - 1];
-    closePosition(last.close, last.ts, 'end_of_data', last);
+  if (position && lastBar) {
+    closePosition(lastBar.close, lastBar.ts, 'end_of_data', lastBar);
   }
 
   return { trades, rejections };

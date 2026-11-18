@@ -29,8 +29,9 @@ as gated designs, not as implemented behaviour.
 - **Mark/OI:** use `MARK:<symbol>` and `OI:<symbol>` candles for execution/fair-value
   checks, regime features and diagnostics. Spot has no OI/funding; mark history is optional.
 - **Spread:** no historical L2. Use the current median spread snapshot per instrument,
-  floor at one tick, apply a **1.5× stress**; sensitivity at 1×/3×. Spot pairs use their
-  own INR spread; the 0.1% spot fee dominates most spot setups.
+  floor at one tick. Report friction at **1×, 2× and 3×** spread/slippage stress. Spot
+  pairs use their own INR spread; the 0.1% spot fee dominates most spot setups. No
+  market-impact model is claimed without depth history.
 - **Spot TDS:** not modelled (user decision). The diagnostics must show a “pre-TDS” warning
   and a TDS sensitivity line, because live spot proceeds will be lower.
 - **Survivorship:** the product list is current. Delisted instruments are not in the
@@ -45,17 +46,17 @@ Event-driven, bar-close decisions, conservative intrabar fills:
    order is explicitly post-only and would have rested (paper/live verification required).
 3. Stop and target:
    - If both are touched in the same bar, assume **stop first** (worst case).
-   - Stop fills at the stop price ± slippage, not at the bar's best price.
-   - Gap through stop fills at the next available price.
-4. Partial fills: if order size > 10% of displayed top-of-book depth, fill only the
-   available portion and leave a remainder; if the remainder cannot fill within the
-   latency window, cancel it and reduce the position. Backtests use a conservative
-   participation cap; forward paper uses actual L2.
-5. Slippage: `max(1 bps, size / (0.1 × 24h quote volume))` plus a stress multiplier;
-   capped by a configurable maximum.
+   - A stop inside the bar fills at the stop level; a **gap through the stop fills at the
+     bar open**, not the theoretical level. Liquidation gaps fill at the open too.
+   - Targets fill at the target level (conservative when the bar gaps in favour).
+4. Partial fills: if order size > displayed top-of-book depth, fill only the available
+   portion. Backtests use the current depth snapshot; historical depth is not available,
+   so this is a conservative approximation, not a claim of intraday liquidity.
+5. Slippage: flat bps per side (perp 1 bps, spot 5 bps by default) with a configurable
+   stress multiplier. No size-dependent impact model is claimed without L2 history.
 6. Funding (perps only): charged at the historical funding timestamps from the
    `FUNDING:` series; convert percent to fraction after unit verification; record as a
-   separate cost line. Stress at 1×/2×/3×. Spot has no funding.
+   separate cost line. Spot has no funding.
 7. Leverage (perps only): cap at `max_leverage` (default **10×** for the approved
    Aggressive profile) and product maximum. Margin required from product `initial_margin`;
    reject if unavailable. Spot uses no leverage and no margin.
@@ -70,7 +71,8 @@ Event-driven, bar-close decisions, conservative intrabar fills:
     the product record). A short signal on spot is skipped, not converted into a perp trade.
 11. Spot TDS is **not** deducted. Record the pre-TDS P&L and show a warning; live proceeds
     will be lower.
-12. No look-ahead: indicators use bars up to `t`; fills use `t+1`; funding uses the
+12. No look-ahead: a signal at bar `t` uses only bars that closed by `t + resolution`;
+    fills use `t+1`; higher-timeframe context excludes the forming bar; funding uses the
     timestamp in the data, never future rates.
 
 ### 1.3 Walk-forward windows
@@ -78,27 +80,34 @@ Event-driven, bar-close decisions, conservative intrabar fills:
 Rolling, non-overlapping test windows:
 
 ```
-train 90d → validate 30d → test 30d → step 30d
-purge/embargo: 1 day between train/validate and validate/test
+IS 120d → purge 7d → validation 30d → purge 7d → OOS 30d → step 60d
 ```
 
-- Parameters are selected only on train + validate.
-- The test window is untouched until final evaluation.
-- The last 30 days are held out as the **final OOS** and are not used for any selection.
+- The 7-day purge is at least the longest time stop (168h), so a position opened near a
+  boundary cannot have its outcome counted in the next segment.
+- Parameters are selected only on IS + validation.
+- The OOS window is not used for parameter selection.
+- A **once-only holdout** starts at a persisted cutoff (first run: 30 days before the
+  first backtest). Selection data never crosses it; the holdout is not re-consumed by
+  later runs.
 - A strategy/regime cell must have ≥100 OOS trades across windows to be eligible for paper.
-- Walk-forward efficiency = `OOS net expectancy / in-sample net expectancy`; require ≥0.5.
+- Stability = `1 − |E_IS − E_OOS| / (|E_IS| + |E_OOS| + ε)`, and is **0 unless both
+  segments have positive expectancy**. A consistently losing cell cannot score 1.0.
 - Report every window, not just the average. A single lucky window cannot carry the result.
 
 ### 1.4 Parameter optimisation and overfitting control
 
 - Parameter ranges are predefined in `config/strategies.json`. No free-form search.
-- Maximum **60 combinations per strategy** in the coarse grid; refine only around stable
-  clusters. Vary at most 3 parameters at a time.
+- Maximum **80 combinations per strategy** in the coarse grid; a larger grid is rejected
+  loudly rather than silently truncated. Vary at most 3 parameters at a time.
 - Complexity penalty: subtract `λ × parameter_count` from the selection score; prefer the
   simpler parameter set when results are within the noise band.
-- Multiple-testing penalty: deflated Sharpe / Bonferroni-style adjustment across the
-  strategy × parameter-set family. Report the adjusted p-value; require < 0.10.
-- Parameter stability: the top 20% of parameter sets must all have positive OOS net
+- Multiple-testing penalty: a two-sided normal p-value from the in-sample Sharpe is
+  multiplied by the **run-level family trial count** (currently the sum of grids for the
+  optimized strategies, e.g. 216), not just one strategy's grid. Report the adjusted
+  p-value; require < 0.10. Strategies without a parameter scan carry no optimizer
+  selection bias, but cell selection across the run still exists.
+- Parameter stability: the top 20% of parameter sets must all have positive validation
   expectancy and similar behaviour. A single sharp peak is rejected.
 - Every run stores: strategy version, params hash, code hash, data range, cost model,
   random seed, and full metrics. Old versions are never deleted.

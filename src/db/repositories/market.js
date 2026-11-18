@@ -4,12 +4,14 @@ export function createMarketRepository(db) {
       id, symbol, description, contract_type, market_type, state, trading_status,
       underlying, quote_asset, tick_size, contract_value, contract_unit_currency,
       taker_fee, maker_fee, initial_margin, maintenance_margin, max_leverage,
-      funding_interval_seconds, funding_clamp_value, tags_json, tradeable, updated_at
+      funding_interval_seconds, funding_clamp_value, zero_commission_on_buy, tags_json,
+      tradeable, updated_at
     ) VALUES (
       @id, @symbol, @description, @contract_type, @market_type, @state, @trading_status,
       @underlying, @quote_asset, @tick_size, @contract_value, @contract_unit_currency,
       @taker_fee, @maker_fee, @initial_margin, @maintenance_margin, @max_leverage,
-      @funding_interval_seconds, @funding_clamp_value, @tags_json, @tradeable, @updated_at
+      @funding_interval_seconds, @funding_clamp_value, @zero_commission_on_buy, @tags_json,
+      @tradeable, @updated_at
     )
     ON CONFLICT(symbol) DO UPDATE SET
       id = excluded.id,
@@ -30,6 +32,7 @@ export function createMarketRepository(db) {
       max_leverage = excluded.max_leverage,
       funding_interval_seconds = excluded.funding_interval_seconds,
       funding_clamp_value = excluded.funding_clamp_value,
+      zero_commission_on_buy = excluded.zero_commission_on_buy,
       tags_json = excluded.tags_json,
       tradeable = excluded.tradeable,
       updated_at = excluded.updated_at

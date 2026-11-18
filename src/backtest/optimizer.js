@@ -3,7 +3,8 @@ import { computeMetrics } from './metrics.js';
 const MAX_GRID = 80;
 
 /**
- * Cartesian product of parameter ranges, capped at MAX_GRID combinations.
+ * Cartesian product of parameter ranges. A grid larger than MAX_GRID is a configuration
+ * error: silently truncating it would hide which trials were never evaluated.
  * A nested object expands into a nested parameters object (e.g. `strategy`).
  */
 export function generateGrid(ranges) {
@@ -22,7 +23,10 @@ export function generateGrid(ranges) {
     }
     combos = next;
   }
-  return combos.slice(0, MAX_GRID);
+  if (combos.length > MAX_GRID) {
+    throw new Error(`parameter grid has ${combos.length} combinations; maximum is ${MAX_GRID}`);
+  }
+  return combos;
 }
 
 function countParams(value) {
@@ -30,25 +34,38 @@ function countParams(value) {
   return Object.values(value).reduce((sum, entry) => sum + countParams(entry), 0);
 }
 
-/** Two-sided normal p-value approximation (Abramowitz & Stegun 7.1.26). */
+/**
+ * Two-sided normal p-value. The Abramowitz & Stegun 7.1.26 approximation computes
+ * erfc(z); the two-sided normal tail is erfc(z / sqrt(2)), not erfc(z).
+ */
 export function normalPValue(t) {
-  const z = Math.abs(t);
+  const z = Math.abs(t) / Math.SQRT2;
   const p = 1 / (1 + z / 2);
-  const erf = 1 - p * Math.exp(
-    -z * z -
-      1.26551223 +
-      p * (1.00002368 + p * (0.37409196 + p * (0.09678418 + p * (-0.18628806 +
-        p * (0.27886807 + p * (-1.13520398 + p * (1.48851587 + p * (-0.82215223 + p * 0.17087277)))))))),
-  );
-  return 1 - erf;
+  const erfc =
+    p *
+    Math.exp(
+      -z * z -
+        1.26551223 +
+        p * (1.00002368 + p * (0.37409196 + p * (0.09678418 + p * (-0.18628806 +
+          p * (0.27886807 + p * (-1.13520398 + p * (1.48851587 + p * (-0.82215223 + p * 0.17087277)))))))),
+    );
+  return Math.min(1, Math.max(0, erfc));
 }
 
 /**
  * Selection score = out-of-sample-safe in-sample expectancy minus a complexity penalty.
- * Multiple-testing adjustment multiplies the p-value by the number of parameter sets tried.
+ * `trialCount` must be the total number of parameter sets searched for the family, not
+ * just this strategy's grid. Pass the run-level count when available.
  */
-export function selectBest({ candidates, gridSize, complexityPenalty = 0.01, alpha = 0.1 }) {
+export function selectBest({
+  candidates,
+  gridSize,
+  trialCount = gridSize,
+  complexityPenalty = 0.01,
+  alpha = 0.1,
+}) {
   if (!candidates.length) return null;
+  const trials = Math.max(1, Number(trialCount) || 1);
   const scored = candidates.map((candidate) => {
     const metrics = computeMetrics(candidate.isTrades, { allocatedCapital: candidate.capital || 10_000 });
     const validation = computeMetrics(candidate.valTrades, { allocatedCapital: candidate.capital || 10_000 });
@@ -56,7 +73,7 @@ export function selectBest({ candidates, gridSize, complexityPenalty = 0.01, alp
     const score = (metrics.expectancy ?? -Infinity) - complexityPenalty * paramCount;
     const t = metrics.sharpe && metrics.trades > 1 ? metrics.sharpe * Math.sqrt(metrics.trades) : 0;
     const p = normalPValue(t);
-    const adjustedP = Math.min(1, p * Math.max(1, gridSize));
+    const adjustedP = Math.min(1, p * trials);
     return {
       params: candidate.params,
       isTrades: metrics.trades,
@@ -82,5 +99,5 @@ export function selectBest({ candidates, gridSize, complexityPenalty = 0.01, alp
       best.isTrades >= 30 &&
       (best.validationExpectancy ?? -1) > 0,
   );
-  return { best, scored, stability, recommended, gridSize };
+  return { best, scored, stability, recommended, gridSize, trialCount: trials };
 }

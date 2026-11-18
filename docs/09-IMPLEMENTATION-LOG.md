@@ -720,7 +720,6 @@ would restart a crashed process by itself. It has been reverted:
   previously the route ignored the range and returned the latest 200 closes.
 - Tests updated for process-lifecycle boot and the new views. **125/125 pass.**
 
-
 ## P&L and no-trade diagnosis (2026-11-16)
 
 - Added a persistent P&L strip under the tabs: **TODAY**, **ALL TIME** and **OPEN NOW**,
@@ -898,3 +897,62 @@ that AutoTrader filtered by shadow status and side but not by the signal's unive
   failing-gate, passing-cell and debug-override cases.
 - `npm test` → **144/144 pass, 0 fail, 6.6s**; the runner exits on its own with no hang.
 - `npm run audit` → clean.
+
+---
+
+## Backtest validation hardening and corrected run (2026-11-18)
+
+A read-only review of the backtest found the gates were working but the validation
+statistics overstated confidence. The fixes below are backtest/reporting only; no live
+trading path, risk limit or strategy rule was changed.
+
+### Fixed
+
+- **p-value calibration:** the normal tail used `erfc(z)` instead of `erfc(z/√2)`.
+  `p(1.96)` is now 0.050, not 0.0056; `p(2.58)` is 0.0099, not 0.00026. Added a
+  calibration test, not just monotonicity.
+- **Once-only holdout:** the cutoff is persisted on the first run and used as the data end
+  for every selection run. The reserved window is not re-consumed.
+- **Family trial count:** the adjustment uses the run-level count (216 for S01/S02/S14),
+  not one strategy's 72-combination grid.
+- **Purge and stability:** 7-day purge on both fold boundaries (the longest time stop);
+  stability is 0 unless both IS and OOS expectancy are positive. A consistently losing
+  cell can no longer score 1.0.
+- **Execution realism:** gaps through a stop or liquidation fill at the bar open, not the
+  theoretical level; higher-timeframe context excludes forming bars; entries still use the
+  next bar open and stop-first remains.
+- **Costs:** missing taker fees use a conservative fallback instead of zero; explicit spot
+  zero-commission-on-buy is persisted; a funding credit cannot make the friction
+  denominator smaller than fees + spread + slippage; the report shows 1×/2×/3× stress and
+  the pre-TDS warning.
+- **Reporting:** the headline uses the regime-eligible denominator; 1×/2×/3× friction,
+  portfolio-constrained net, universe-filter sensitivity, end-of-data count, fee fallback
+  and debug-gate flags are explicit. Optimizer grids >80 fail loudly instead of silently
+  truncating.
+- **Metrics:** LCB uses a Student-t quantile; consistency uses the last 8 weeks with at
+  least 3 trades; DD is capped at 100% with a ruin flag; portfolio-constrained metrics
+  enforce concurrency, total allocation and per-strategy/per-instrument caps (correlation
+  is still not modelled).
+
+### Corrected run #8
+
+- 365 days, 20 perps + 4 INR spot, 15 strategies.
+- **86,239 trades, 129 cells, 62 regime-eligible, 0 live-eligible.**
+- Only **S13/SIDEWAYS/perp** clears every gate except stability: 324 trades, net
+  **3,982.84**, PF **1.77**, friction **5.65× / 4.38× / 3.58×** at 1×/2×/3×, LCB **7.12**,
+  DD **4.15%**, consistency **0.75**, stability **0.21**. One fold has negative OOS
+  expectancy. Its portfolio-constrained net is **−155.45**.
+- Optimizer: S01/S02/S14, family trial count **216**, adjusted p = **1.0**, and the
+  in-sample/validation signs still flip (S01 +18.63 → −16.03; S02 +7.19 → −6.63;
+  S14 +19.44 → −17.17).
+- Holdout: 30 days reserved from `2026-10-19` (persisted cutoff); not evaluated in this
+  run.
+- Report: `data/reports/backtest-8.md` / `.json`.
+
+### Verification
+
+- `npm test` → **146/146 pass, 0 fail, ~5–6s**.
+- `npm run audit` → clean.
+- Real 365-day run completed in ~3m38s; 0 live-eligible is now explained by economics
+  (zero gross edge), not by a cost-model artifact or a missing gate.
+  the project's own review checklist.

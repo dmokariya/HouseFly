@@ -1,6 +1,18 @@
 import { Worker } from 'node:worker_threads';
 import { persistBacktestResult } from './persist.js';
 
+const DAY = 86_400_000;
+const HOLDOUT_DAYS = 30;
+
+function resolveHoldoutStart(repos) {
+  const saved = repos.market.getSyncState('backtest:holdout_start');
+  const value = Number(saved);
+  if (Number.isFinite(value) && value > 0) return value;
+  const start = Date.now() - HOLDOUT_DAYS * DAY;
+  repos.market.setSyncState('backtest:holdout_start', start);
+  return start;
+}
+
 /**
  * Runs backtests in a worker thread so the dashboard and trading loops stay responsive.
  * Only one run at a time. Results are persisted as cells/trades plus Markdown and JSON.
@@ -37,7 +49,11 @@ export function createBacktestService({ rootDir, repos, config, logger }) {
 
   function start(options = {}) {
     if (worker) return { started: false, runId: state.runId, reason: 'already_running' };
-    const runId = repos.backtest.createRun(options);
+    // The holdout cutoff is fixed the first time a backtest runs and never moves. Selection
+    // data ends before it; the reserved window is not re-consumed by later runs.
+    const holdoutStart = Number(options.holdoutStart) || resolveHoldoutStart(repos);
+    const runOptions = { ...options, holdoutStart };
+    const runId = repos.backtest.createRun(runOptions);
     state = {
       running: true,
       runId,
@@ -49,7 +65,7 @@ export function createBacktestService({ rootDir, repos, config, logger }) {
       reportPath: null,
     };
     worker = new Worker(new URL('./worker.js', import.meta.url), {
-      workerData: { rootDir, options: { ...options, runId } },
+      workerData: { rootDir, options: { ...runOptions, runId } },
     });
     worker.on('message', (message) => {
       if (message.type === 'progress') {

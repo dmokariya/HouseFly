@@ -8,12 +8,23 @@ export function createCostModel({ marketType, product, ticker, costs }) {
   const observedSpreadBps =
     quotes && mid ? ((quotes.best_ask - quotes.best_bid) / mid) * 10_000 : null;
   const fallback = costs[marketType]?.spread_bps_fallback ?? 5;
+  const rawFee = Number(product?.taker_fee);
+  // A missing fee must not become free trading. Explicit zero is allowed (some spot pairs
+  // have zero commission on the buy side); missing/invalid is replaced with a conservative
+  // fallback and flagged in the report.
+  const feeMissing = product?.taker_fee === undefined || product?.taker_fee === null || !Number.isFinite(rawFee);
+  const feeRate = feeMissing ? (marketType === 'spot' ? 0.001 : 0.0005) : Math.max(0, rawFee);
+  const zeroCommissionOnBuy = Boolean(product?.zero_commission_on_buy);
   return {
     marketType,
     mid,
     spreadBps: observedSpreadBps ?? fallback,
     slippageBps: costs[marketType]?.slippage_bps ?? 1,
-    feeRate: Number(product?.taker_fee) || 0,
+    feeRate,
+    entryFeeRate: marketType === 'spot' && zeroCommissionOnBuy ? 0 : feeRate,
+    exitFeeRate: feeRate,
+    feeFallback: feeMissing,
+    zeroCommissionOnBuy,
     fundingIncluded: marketType === 'perp' && Boolean(costs.perp?.funding_included),
     tdsModelled: marketType === 'spot' ? Boolean(costs.spot?.tds_modelled) : false,
     depth: quotes ? { bid: quotes.bid_size, ask: quotes.ask_size } : { bid: null, ask: null },

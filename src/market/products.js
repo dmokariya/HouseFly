@@ -39,6 +39,10 @@ export function normalizeProduct(product, now = Date.now()) {
     contract_unit_currency: product.contract_unit_currency || null,
     taker_fee: Number(product.taker_commission_rate) || 0,
     maker_fee: Number(product.maker_commission_rate) || 0,
+    zero_commission_on_buy:
+      product?.zero_commission_on_buy ?? product?.product_specs?.zero_commission_on_buy
+        ? 1
+        : 0,
     initial_margin: String(product.initial_margin ?? ''),
     maintenance_margin: String(product.maintenance_margin ?? ''),
     max_leverage: null,

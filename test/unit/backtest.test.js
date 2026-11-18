@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { simulateStrategy } from '../../src/backtest/engine.js';
 import { createCostModel, entryFill, exitFill, liquidationPrice } from '../../src/backtest/costs.js';
-import { buildFolds, computeMetrics, evaluateGates, attachWalkForward } from '../../src/backtest/metrics.js';
+import {
+  attachWalkForward,
+  buildFolds,
+  computeMetrics,
+  evaluateGates,
+  tQuantile90,
+} from '../../src/backtest/metrics.js';
 import { getStrategy } from '../../src/strategies/registry.js';
 
 const HOUR = 3_600_000;
@@ -117,6 +123,29 @@ test('stop-first when a bar touches both stop and target', () => {
   assert.ok(trade.net_pnl < trade.gross_pnl);
 });
 
+test('a gap through the stop fills at the bar open, not the stop level', () => {
+  const s = series({ n: 305 });
+  s.candles['1h'][302].open = 92;
+  s.candles['1h'][302].low = 91.5;
+  s.candles['1h'][302].high = 100;
+  s.candles['1h'][302].close = 95;
+  const result = simulateStrategy({
+    strategy: strategyFor(300 * HOUR),
+    symbol: 'BTCUSD',
+    marketType: 'perp',
+    product: { contract_value: '1' },
+    ticker: {},
+    series: s,
+    model: model(),
+    risk,
+    startTs: 0,
+  });
+  assert.equal(result.trades.length, 1);
+  assert.equal(result.trades[0].exit_reason, 'stop');
+  assert.equal(result.trades[0].exit, 92);
+  assert.ok(result.trades[0].net_pnl < 0);
+});
+
 test('partial fills cap quantity at displayed depth', () => {
   const s = series({ targetStopBar: 301 });
   const trades = simulateStrategy({
@@ -156,8 +185,8 @@ test('metrics compute PF, expectancy, LCB, drawdown and consistency', () => {
   const day = 86_400_000;
   const trades = [
     { entry_ts: 0, exit_ts: day, net_pnl: 10, gross_pnl: 15, fees: 2, spread_cost: 1, slippage_cost: 1, funding_cost: 0, exit_reason: 'target' },
-    { entry_ts: 8 * day, exit_ts: 9 * day, net_pnl: -5, gross_pnl: -2, fees: 1, spread_cost: 1, slippage_cost: 1, funding_cost: 0, exit_reason: 'stop' },
-    { entry_ts: 15 * day, exit_ts: 16 * day, net_pnl: 20, gross_pnl: 24, fees: 2, spread_cost: 1, slippage_cost: 1, funding_cost: 0, exit_reason: 'target' },
+    { entry_ts: day, exit_ts: 2 * day, net_pnl: -5, gross_pnl: -2, fees: 1, spread_cost: 1, slippage_cost: 1, funding_cost: 0, exit_reason: 'stop' },
+    { entry_ts: 2 * day, exit_ts: 3 * day, net_pnl: 20, gross_pnl: 24, fees: 2, spread_cost: 1, slippage_cost: 1, funding_cost: 0, exit_reason: 'target' },
   ];
   const metrics = computeMetrics(trades, { allocatedCapital: 10_000 });
   assert.equal(metrics.trades, 3);
@@ -170,13 +199,14 @@ test('metrics compute PF, expectancy, LCB, drawdown and consistency', () => {
   assert.ok(metrics.frictionMultiple > 0);
 });
 
-test('walk-forward folds have purge gaps and stability', () => {
+test('walk-forward folds have purge gaps and sign-aware stability', () => {
   const day = 86_400_000;
   const start = Date.UTC(2026, 0, 1);
   const folds = buildFolds(start, start + 400 * day);
   assert.ok(folds.length >= 2);
   for (const fold of folds) {
-    assert.ok(fold.oosStart >= fold.valEnd + day);
+    assert.ok(fold.valStart >= fold.isEnd + 7 * day);
+    assert.ok(fold.oosStart >= fold.valEnd + 7 * day);
     assert.ok(fold.oosStart > fold.valStart);
   }
   const trades = folds.flatMap((fold) => [
@@ -186,6 +216,38 @@ test('walk-forward folds have purge gaps and stability', () => {
   const wf = attachWalkForward(trades, folds, 10_000);
   assert.ok(wf.folds.length === folds.length);
   assert.ok(wf.stability >= 0);
+
+  // A consistently losing cell must not score perfect stability just because both
+  // segments have similar negative expectancy.
+  const losing = folds.flatMap((fold) => [
+    { entry_ts: fold.isStart + 5 * day, exit_ts: fold.isStart + 6 * day, net_pnl: -10, gross_pnl: -8, fees: 1, spread_cost: 0.5, slippage_cost: 0.5, funding_cost: 0, exit_reason: 'stop' },
+    { entry_ts: fold.oosStart + 5 * day, exit_ts: fold.oosStart + 6 * day, net_pnl: -10, gross_pnl: -8, fees: 1, spread_cost: 0.5, slippage_cost: 0.5, funding_cost: 0, exit_reason: 'stop' },
+  ]);
+  assert.equal(attachWalkForward(losing, folds, 10_000).stability, 0);
+});
+
+test('LCB uses a Student-t quantile and consistency uses the last eight qualifying weeks', () => {
+  assert.ok(Math.abs(tQuantile90(29) - 1.311) < 0.01, `t(29)=${tQuantile90(29)}`);
+  const day = 86_400_000;
+  const trades = [];
+  for (let week = 0; week < 10; week += 1) {
+    for (let index = 0; index < 3; index += 1) {
+      trades.push({
+        entry_ts: (week * 7 + index) * day,
+        exit_ts: (week * 7 + index) * day + day / 2,
+        net_pnl: week < 2 ? -1 : 1,
+        gross_pnl: week < 2 ? 0 : 2,
+        fees: 0.5,
+        spread_cost: 0.25,
+        slippage_cost: 0.25,
+        funding_cost: 0,
+        exit_reason: 'target',
+      });
+    }
+  }
+  const metrics = computeMetrics(trades, { allocatedCapital: 10_000 });
+  assert.equal(metrics.consistencyWeeks, 8);
+  assert.equal(metrics.consistency, 1);
 });
 
 test('gates list every failing condition', () => {
