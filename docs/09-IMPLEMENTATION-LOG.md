@@ -876,8 +876,10 @@ that AutoTrader filtered by shadow status and side but not by the signal's unive
   `features.backtestGate = { eligible, reasons, runId }` (plus `universeEligible`) on every
   signal, and writes a `no_trade / backtest_gate_not_passed` decision for gated signals.
   Shadow evidence is still collected; only entries are blocked.
-- `HOUSEFLY_ALLOW_GATED_PAPER=1` is the explicit debug override; it logs a warning and is
-  documented in `.env.example`.
+- `HOUSEFLY_ALLOW_GATED_PAPER` is tri-state: `1` forces the bypass on, `0` forces the
+  exact backtest gate, and unset follows `trading.paperModeBypassesBacktestGate` in
+  `config/app.json` (currently true for paper forward-testing). Bypass runs log a warning
+  and are documented in `.env.example`.
 
 ### Teardown and hanging tests
 

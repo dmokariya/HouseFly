@@ -76,3 +76,17 @@ test('reads .env values without overriding process env', (t) => {
   const overridden = loadConfig({ rootDir: root, env: { HOUSEFLY_PORT: '7002' } });
   assert.equal(overridden.app.port, 7002);
 });
+
+test('paper gate bypass is tri-state: app default, env 1 on, env 0 off', (t) => {
+  const root = makeTempRoot();
+  t.after(() => removeTempRoot(root));
+  assert.equal(loadConfig({ rootDir: root, env: {} }).runtime.allowGatedPaper, true);
+  assert.equal(
+    loadConfig({ rootDir: root, env: { HOUSEFLY_ALLOW_GATED_PAPER: '1' } }).runtime.allowGatedPaper,
+    true,
+  );
+  assert.equal(
+    loadConfig({ rootDir: root, env: { HOUSEFLY_ALLOW_GATED_PAPER: '0' } }).runtime.allowGatedPaper,
+    false,
+  );
+});

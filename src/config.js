@@ -196,10 +196,14 @@ export function loadConfig({ rootDir = DEFAULT_ROOT, env = process.env, envFile 
     runtime: {
       disableNetwork: effectiveEnv.HOUSEFLY_DISABLE_NETWORK === '1',
       // Paper entries forward-test and accumulate paper evidence unless strictly gated.
-      // Configurable via app.json or HOUSEFLY_ALLOW_GATED_PAPER env variable.
+      // Tri-state: env 1 forces bypass on, env 0 forces the exact gate, unset follows
+      // app.json's trading.paperModeBypassesBacktestGate.
       allowGatedPaper:
-        effectiveEnv.HOUSEFLY_ALLOW_GATED_PAPER === '1' ||
-        app.trading?.paperModeBypassesBacktestGate === true,
+        effectiveEnv.HOUSEFLY_ALLOW_GATED_PAPER === '1'
+          ? true
+          : effectiveEnv.HOUSEFLY_ALLOW_GATED_PAPER === '0'
+            ? false
+            : app.trading?.paperModeBypassesBacktestGate === true,
     },
     paths: {
       configDir: path.join(rootDir, 'config'),

@@ -389,7 +389,9 @@ test('AutoTrader opens one paper position per signal and never duplicates it', (
 });
 
 test('AutoTrader blocks paper entries until the exact backtest cell passes', (t) => {
-  const { ctx } = bootPaper(t);
+  // Gate tests force the exact-cell path even though paper forward-testing bypasses it
+  // by default in config/app.json.
+  const { ctx } = bootPaper(t, { HOUSEFLY_ALLOW_GATED_PAPER: '0' });
   ctx.power.on({ actor: 'test' });
   ctx.autoTrader.start({ actor: 'test' });
   insertShadowSignal(ctx);
@@ -411,7 +413,7 @@ test('AutoTrader blocks paper entries until the exact backtest cell passes', (t)
 });
 
 test('AutoTrader reports the failing backtest gates', (t) => {
-  const { ctx } = bootPaper(t);
+  const { ctx } = bootPaper(t, { HOUSEFLY_ALLOW_GATED_PAPER: '0' });
   seedBacktestCell(ctx, { lcb: -0.5, profit_factor: 1.1, friction_multiple: 1.2 });
   ctx.power.on({ actor: 'test' });
   ctx.autoTrader.start({ actor: 'test' });
