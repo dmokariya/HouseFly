@@ -116,5 +116,3 @@ bash scripts/backup.sh   # zip + checksum published to TradingBackups/HouseFly
 Configuration is split between `config/app.json` (ports, boot defaults, retention) and `config/risk-limits.json` (hash-approved limits). Secrets come from `.env` only, by name: `DELTA_API_KEY`, `DELTA_API_SECRET`, `DELTA_PROXY_URL`, `DELTA_LIVE_TRADING_ENABLED`, `DELTA_EXPECTED_EGRESS_IP`, `HOUSEFLY_ALLOW_GATED_PAPER`, `HOUSEFLY_PORT`, `HOUSEFLY_DATA_DIR`, `HOUSEFLY_LOG_LEVEL`.
 
 Paper mode needs no API key at all. Live mode additionally requires a trading-permission key and a typed `ARM LIVE` confirmation in Settings.
-
-Built with AI-assisted development under my direction.
